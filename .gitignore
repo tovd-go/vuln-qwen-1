@@ -1,0 +1,46 @@
+# Build artifacts
+*.exe
+*.dll
+*.so
+*.dylib
+vuln-server
+vuln-worker
+
+# Test binary
+*.test
+*.out
+
+# Dependency directories
+vendor/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Environment
+.env
+.env.local
+config.yaml
+
+# Node
+web/node_modules/
+web/dist/
+
+# Data
+data/
+*.log
+
+# Temporary
+/tmp/
+*.tmp
+config-local.yaml
+server
+worker
+afrog-resume-*.afg

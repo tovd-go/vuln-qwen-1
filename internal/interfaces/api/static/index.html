@@ -1,0 +1,669 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vuln Platform - 漏洞管理平台</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#0b1120;--bg2:#111827;--card:#1e293b;--card2:#253349;--border:#334155;
+  --text:#e2e8f0;--muted:#94a3b8;--muted2:#64748b;
+  --primary:#3b82f6;--primary2:#2563eb;
+  --danger:#ef4444;--danger2:#dc2626;
+  --warn:#f59e0b;--ok:#22c55e;--purple:#a855f7;--cyan:#06b6d4;
+  --radius:8px;
+}
+body{font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;display:flex}
+.sidebar{width:220px;background:var(--bg2);border-right:1px solid var(--border);display:flex;flex-direction:column;position:fixed;top:0;left:0;bottom:0;z-index:50}
+.sidebar .logo{padding:20px;font-size:16px;font-weight:800;letter-spacing:-.5px;color:var(--primary);border-bottom:1px solid var(--border)}
+.sidebar .logo span{color:var(--text)}
+.sidebar nav{flex:1;padding:8px;overflow-y:auto}
+.sidebar nav a{display:flex;align-items:center;gap:10px;padding:10px 14px;color:var(--muted);text-decoration:none;border-radius:var(--radius);font-size:13px;font-weight:500;cursor:pointer;margin-bottom:2px;transition:all .15s}
+.sidebar nav a:hover{color:var(--text);background:rgba(255,255,255,.05)}
+.sidebar nav a.active{color:#fff;background:var(--primary)}
+.sidebar nav a svg{width:18px;height:18px;flex-shrink:0}
+.sidebar .sidebar-footer{padding:12px 16px;border-top:1px solid var(--border);font-size:11px;color:var(--muted2)}
+.main{margin-left:220px;flex:1;min-height:100vh}
+.topbar{background:var(--bg2);border-bottom:1px solid var(--border);padding:0 28px;height:52px;display:flex;align-items:center;justify-content:space-between}
+.topbar h2{font-size:15px;font-weight:600}
+.topbar .refresh-btn{background:none;border:1px solid var(--border);color:var(--muted);padding:4px 12px;border-radius:var(--radius);font-size:12px;cursor:pointer}
+.topbar .refresh-btn:hover{color:var(--text);border-color:var(--muted)}
+.lang-btn{background:var(--bg);border:1px solid var(--border);color:var(--muted);padding:3px 8px;border-radius:4px;font-size:11px;font-weight:700;cursor:pointer;transition:all .15s}
+.lang-btn:hover{color:var(--text)}
+.lang-btn.active{background:var(--primary);border-color:var(--primary);color:#fff}
+.content{padding:24px 28px;max-width:1440px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-bottom:24px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:18px;position:relative;overflow:hidden;transition:transform .15s,box-shadow .15s}
+.card::before{content:'';position:absolute;top:0;left:0;right:0;height:2px}
+.card.blue::before{background:var(--primary)}.card.red::before{background:var(--danger)}
+.card.orange::before{background:var(--warn)}.card.green::before{background:var(--ok)}
+.card.purple::before{background:var(--purple)}.card.cyan::before{background:var(--cyan)}
+.card .label{font-size:11px;color:var(--muted2);text-transform:uppercase;letter-spacing:.8px;margin-bottom:6px;font-weight:600}
+.card .value{font-size:28px;font-weight:700;line-height:1}
+.card .sub{font-size:11px;color:var(--muted);margin-top:6px}
+.card.clickable{cursor:pointer}
+.card.clickable:hover{transform:translateY(-2px);box-shadow:0 4px 16px rgba(0,0,0,.3)}
+.table-wrap{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);overflow:hidden}
+.table-toolbar{padding:14px 18px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.table-toolbar h3{font-size:14px;font-weight:600;white-space:nowrap}
+table{width:100%;border-collapse:collapse}
+th{text-align:left;padding:10px 16px;font-size:11px;color:var(--muted2);text-transform:uppercase;letter-spacing:.8px;font-weight:600;background:var(--bg2);border-bottom:1px solid var(--border)}
+td{padding:9px 16px;border-bottom:1px solid rgba(51,65,85,.4);font-size:13px;vertical-align:middle}
+tr:last-child td{border-bottom:none}
+tbody tr{transition:background .1s}
+tbody tr:hover{background:rgba(255,255,255,.02)}
+td.mono{font-family:'SF Mono',Monaco,Consolas,monospace;font-size:12px}
+td.truncate{max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+td.actions-cell{white-space:nowrap}
+.badge{display:inline-block;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:600;text-transform:capitalize}
+.badge.critical{background:#7f1d1d;color:#fca5a5}.badge.high{background:#78350f;color:#fde68a}
+.badge.medium{background:#1e3a5f;color:#93c5fd}.badge.low{background:#14532d;color:#86efac}
+.badge.info{background:#312e81;color:#c4b5fd}
+.badge.open{background:#7f1d1d;color:#fca5a5}.badge.confirmed{background:#78350f;color:#fde68a}
+.badge.fixed{background:#14532d;color:#86efac}.badge.false_positive{background:#374151;color:#d1d5db}
+.badge.running{background:#1e3a5f;color:#93c5fd}.badge.completed{background:#14532d;color:#86efac}
+.badge.pending{background:#374151;color:#d1d5db}.badge.failed{background:#7f1d1d;color:#fca5a5}
+.badge.cancelled{background:#374151;color:#9ca3af}
+.badge.queued{background:#1e3a5f;color:#93c5fd}
+.badge.active{background:#14532d;color:#86efac}.badge.inactive{background:#374151;color:#d1d5db}
+.badge.online{background:#14532d;color:#86efac}.badge.offline{background:#7f1d1d;color:#fca5a5}
+.badge.domain{background:#1e3a5f;color:#93c5fd}.badge.ip{background:#78350f;color:#fde68a}
+.badge.url{background:#312e81;color:#c4b5fd}
+.badge.tool{background:rgba(59,130,246,.15);color:#93c5fd}
+.badge.launching{background:#1e3a5f;color:#93c5fd}
+.btn{display:inline-flex;align-items:center;gap:5px;padding:7px 14px;border:none;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer;color:#fff;transition:all .15s;white-space:nowrap}
+.btn svg{width:14px;height:14px}
+.btn-primary{background:var(--primary)}.btn-primary:hover{background:var(--primary2)}
+.btn-danger{background:var(--danger)}.btn-danger:hover{background:var(--danger2)}
+.btn-ok{background:var(--ok)}.btn-ok:hover{background:#16a34a}
+.btn-ghost{background:transparent;border:1px solid var(--border);color:var(--muted)}.btn-ghost:hover{color:var(--text);border-color:var(--muted)}
+.btn-sm{padding:4px 10px;font-size:11px}
+input,select,textarea{background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:8px 12px;color:var(--text);font-size:13px;width:100%;transition:border .15s}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--primary)}
+input::placeholder,textarea::placeholder{color:var(--muted2)}
+.form-group{margin-bottom:14px}
+.form-group label{display:block;font-size:12px;color:var(--muted);margin-bottom:5px;font-weight:500}
+.form-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.form-row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+.search-input{max-width:260px;background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:6px 12px 6px 32px;font-size:12px;color:var(--text);width:100%;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' fill='%2394a3b8' viewBox='0 0 16 16'%3E%3Cpath d='M11.742 10.344a6.5 6.5 0 10-1.397 1.398h-.001l3.85 3.85a1 1 0 001.415-1.414l-3.85-3.85zm-5.242.156a5 5 0 110-10 5 5 0 010 10z'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:10px center}
+.modal-overlay{position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:100;animation:fadeIn .15s}
+.modal{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:24px;width:560px;max-width:90vw;max-height:85vh;overflow-y:auto;animation:scaleIn .15s}
+.modal.wide{width:720px}
+.modal h3{margin-bottom:18px;font-size:16px}
+.modal-footer{display:flex;gap:8px;margin-top:20px;justify-content:flex-end}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@keyframes scaleIn{from{transform:scale(.95);opacity:0}to{transform:scale(1);opacity:1}}
+.toast{position:fixed;top:16px;right:16px;padding:10px 18px;border-radius:var(--radius);color:#fff;font-size:13px;font-weight:500;z-index:200;animation:slideIn .25s;box-shadow:0 4px 12px rgba(0,0,0,.3)}
+@keyframes slideIn{from{transform:translateX(100%);opacity:0}to{transform:translateX(0);opacity:1}}
+.stats-row{display:flex;gap:10px;flex-wrap:wrap}
+.stats-item{flex:1;min-width:90px;text-align:center;padding:14px 8px;background:var(--bg);border-radius:6px}
+.stats-item .num{font-size:22px;font-weight:700}.stats-item .lbl{font-size:10px;color:var(--muted2);margin-top:4px;text-transform:uppercase;letter-spacing:.5px}
+.empty{text-align:center;padding:48px 20px;color:var(--muted2);font-size:14px}
+.loading{text-align:center;padding:40px;color:var(--muted2)}
+.spinner{display:inline-block;width:24px;height:24px;border:3px solid var(--border);border-top-color:var(--primary);border-radius:50%;animation:spin .6s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.detail-grid{display:grid;grid-template-columns:140px 1fr;gap:8px 16px;font-size:13px}
+.detail-grid dt{color:var(--muted);font-weight:500}
+.detail-grid dd{color:var(--text)}
+.code-block{background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:12px;font-family:'SF Mono',Monaco,Consolas,monospace;font-size:12px;overflow-x:auto;white-space:pre-wrap;word-break:break-all;max-height:300px;overflow-y:auto;color:var(--muted)}
+.progress-bar{height:4px;background:var(--border);border-radius:2px;overflow:hidden;width:100%}
+.progress-bar .fill{height:100%;border-radius:2px;transition:width .3s}
+.scan-icon{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:4px;font-size:11px;font-weight:700}
+.scan-icon.vuln{background:#7f1d1d;color:#fca5a5}
+.scan-icon.subdomain{background:#1e3a5f;color:#93c5fd}
+.scan-icon.fingerprint{background:#312e81;color:#c4b5fd}
+.scan-icon.port{background:#78350f;color:#fde68a}
+.scan-icon.full{background:#14532d;color:#86efac}
+.observer-log{background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:12px;font-family:'SF Mono',Monaco,Consolas,monospace;font-size:11px;max-height:300px;overflow-y:auto;color:var(--muted);line-height:1.6}
+.observer-log .log-ok{color:var(--ok)}.observer-log .log-warn{color:var(--warn)}.observer-log .log-err{color:var(--danger)}.observer-log .log-info{color:var(--cyan)}
+@media(max-width:768px){
+  .sidebar{width:56px}.sidebar .logo span,.sidebar nav a span,.sidebar .sidebar-footer{display:none}
+  .sidebar nav a{justify-content:center;padding:10px}
+  .main{margin-left:56px}.content{padding:16px}
+  .cards{grid-template-columns:1fr 1fr}
+}
+</style>
+</head>
+<body>
+<aside class="sidebar" id="sidebar" style="display:none">
+  <div class="logo"><span>Vuln</span>Platform</div>
+  <nav id="sideNav">
+    <a class="active" onclick="nav('dashboard')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+      <span>Dashboard</span>
+    </a>
+    <a onclick="nav('assets')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
+      <span>Assets</span>
+    </a>
+    <a onclick="nav('scans')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+      <span>Scans</span>
+    </a>
+    <a onclick="nav('vulns')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+      <span>Vulnerabilities</span>
+    </a>
+    <a onclick="nav('tools')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6 6 0 017.94-7.94l-3.76 3.76z"/></svg>
+      <span>Tools</span>
+    </a>
+    <a onclick="nav('nodes')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><circle cx="6" cy="6" r="1"/><circle cx="6" cy="18" r="1"/></svg>
+      <span>Nodes</span>
+    </a>
+    <a onclick="nav('cloud')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 10h-1.26A8 8 0 109 20h9a5 5 0 000-10z"/></svg>
+      <span>Cloud</span>
+    </a>
+    <a onclick="nav('projects')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/></svg>
+      <span>Projects</span>
+    </a>
+    <a onclick="nav('observer')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+      <span>Observer</span>
+    </a>
+    <a id="navOrgs" style="display:none" onclick="nav('tenants')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/></svg>
+      <span>Organizations</span>
+    </a>
+  </nav>
+  <div class="sidebar-footer" id="sidebarFooter">v2.1.0</div>
+</aside>
+
+<div class="main" id="mainArea" style="display:none">
+  <div class="topbar">
+    <h2 id="pageTitle">Dashboard</h2>
+    <div style="display:flex;gap:8px;align-items:center">
+      <span id="userInfo" style="font-size:12px;color:var(--muted)"></span>
+      <button class="lang-btn active" id="btnZh" onclick="setLang('zh')">中</button>
+      <button class="lang-btn" id="btnEn" onclick="setLang('en')">EN</button>
+      <button class="refresh-btn" onclick="render()">&#x21bb; <span id="refreshTxt">刷新</span></button>
+      <button class="btn btn-ghost btn-sm" onclick="doLogout()">Logout</button>
+    </div>
+  </div>
+  <div class="content" id="app"><div class="loading"><div class="spinner"></div></div></div>
+</div>
+
+<div id="authArea" style="display:flex;align-items:center;justify-content:center;min-height:100vh;width:100%">
+  <div id="authContent"></div>
+</div>
+
+<script>
+const API = '/api/v1';
+let token = localStorage.getItem('vuln_token') || '';
+let currentUser = JSON.parse(localStorage.getItem('vuln_user') || 'null');
+let page = 'dashboard';
+let state = {};
+let lang = localStorage.getItem('vuln_lang') || 'zh';
+const NAV_PAGES = ['dashboard','assets','scans','vulns','tools','nodes','cloud','projects','observer','tenants'];
+
+const i18n = {
+  nav_dashboard:{zh:'仪表盘',en:'Dashboard'},nav_assets:{zh:'资产',en:'Assets'},nav_scans:{zh:'扫描任务',en:'Scan Tasks'},
+  nav_vulns:{zh:'漏洞',en:'Vulnerabilities'},nav_tools:{zh:'工具',en:'Tools'},nav_nodes:{zh:'工作节点',en:'Worker Nodes'},
+  nav_cloud:{zh:'云服务器',en:'Cloud Servers'},nav_projects:{zh:'项目',en:'Projects'},nav_observer:{zh:'监控代理',en:'Observer Agent'},nav_tenants:{zh:'组织管理',en:'Organizations'},
+  refresh:{zh:'刷新',en:'Refresh'},
+  total_assets:{zh:'资产总数',en:'Total Assets'},active_count:{zh:'个活跃',en:'active'},
+  critical:{zh:'严重',en:'Critical'},high:{zh:'高危',en:'High'},vulns_label:{zh:'个漏洞',en:'vulnerabilities'},
+  open_vulns:{zh:'待处理漏洞',en:'Open Vulns'},need_attention:{zh:'需关注',en:'need attention'},
+  pending_tasks:{zh:'待执行任务',en:'Pending Tasks'},running:{zh:'个运行中',en:'running'},
+  online_workers:{zh:'在线节点',en:'Online Workers'},capacity:{zh:'总容量',en:'capacity'},
+  severity_dist:{zh:'严重等级分布',en:'Severity Distribution'},asset_sources:{zh:'资产来源',en:'Asset Sources'},
+  domains:{zh:'域名',en:'Domains'},ips:{zh:'IP地址',en:'IPs'},urls:{zh:'URL',en:'URLs'},services:{zh:'服务',en:'Services'},
+  recent_scans:{zh:'最近扫描',en:'Recent Scans'},view_all:{zh:'查看全部',en:'View All'},no_scans:{zh:'暂无扫描记录',en:'No scans yet'},
+  search_assets:{zh:'搜索资产...',en:'Search assets...'},add_asset:{zh:'+ 添加资产',en:'+ Add Asset'},
+  asset_count:{zh:'资产',en:'Assets'},th_value:{zh:'值',en:'Value'},th_type:{zh:'类型',en:'Type'},
+  th_ip:{zh:'IP',en:'IP'},th_port:{zh:'端口',en:'Port'},th_title:{zh:'标题',en:'Title'},
+  th_tech:{zh:'技术栈',en:'Tech'},th_cdn:{zh:'CDN',en:'CDN'},th_status:{zh:'状态',en:'Status'},
+  th_source:{zh:'来源',en:'Source'},th_updated:{zh:'更新时间',en:'Updated'},no_assets:{zh:'未找到资产',en:'No assets found'},
+  asset_detail:{zh:'资产详情',en:'Asset Detail'},host:{zh:'主机',en:'Host'},protocol:{zh:'协议',en:'Protocol'},
+  status_code:{zh:'状态码',en:'Status Code'},tech_stack:{zh:'技术栈',en:'Tech Stack'},waf:{zh:'WAF',en:'WAF'},
+  first_seen:{zh:'首次发现',en:'First Seen'},last_seen:{zh:'最近发现',en:'Last Seen'},
+  tls_info:{zh:'TLS信息',en:'TLS Info'},tls_version:{zh:'版本',en:'Version'},tls_issuer:{zh:'颁发者',en:'Issuer'},
+  tls_subject:{zh:'主体',en:'Subject'},tls_expires:{zh:'过期时间',en:'Expires'},close:{zh:'关闭',en:'Close'},
+  add_asset_title:{zh:'添加资产',en:'Add Asset'},value:{zh:'值',en:'Value'},type:{zh:'类型',en:'Type'},
+  source:{zh:'来源',en:'Source'},manual:{zh:'手动',en:'Manual'},add:{zh:'添加',en:'Add'},cancel:{zh:'取消',en:'Cancel'},
+  enter_value:{zh:'请输入值',en:'Enter a value'},asset_added:{zh:'资产已添加',en:'Asset added'},
+  delete_confirm_asset:{zh:'确定删除此资产？',en:'Delete this asset?'},asset_deleted:{zh:'资产已删除',en:'Asset deleted'},
+  del:{zh:'删',en:'Del'},
+  filter_scans:{zh:'筛选扫描...',en:'Filter scans...'},new_scan:{zh:'+ 新建扫描',en:'+ New Scan'},
+  scan_tasks:{zh:'扫描任务',en:'Scan Tasks'},th_name:{zh:'名称',en:'Name'},th_tool:{zh:'工具',en:'Tool'},
+  th_priority:{zh:'优先级',en:'Priority'},th_targets:{zh:'目标',en:'Targets'},th_duration:{zh:'耗时',en:'Duration'},
+  th_created:{zh:'创建时间',en:'Created'},th_actions:{zh:'操作',en:'Actions'},no_scans_tasks:{zh:'暂无扫描任务',en:'No scan tasks'},
+  scan_detail:{zh:'扫描详情',en:'Scan Detail'},assets_found:{zh:'发现资产',en:'Assets Found'},
+  vulnerabilities_found:{zh:'发现漏洞',en:'Vulnerabilities Found'},scan_type:{zh:'扫描类型',en:'Scan Type'},
+  tool:{zh:'工具',en:'Tool'},priority:{zh:'优先级',en:'Priority'},targets:{zh:'目标',en:'Targets'},
+  created:{zh:'创建时间',en:'Created'},started:{zh:'开始时间',en:'Started'},completed:{zh:'完成时间',en:'Completed'},
+  error:{zh:'错误',en:'Error'},vulns_found_label:{zh:'发现的漏洞',en:'Vulnerabilities Found'},
+  create_scan:{zh:'新建扫描',en:'Create New Scan'},scan_name:{zh:'扫描名称',en:'Scan Name'},
+  scan_type_label:{zh:'扫描类型',en:'Scan Type'},subdomain_enum:{zh:'子域名/IP发现',en:'Subdomain/IP Discovery'},
+  http_fingerprint:{zh:'指纹识别 (afrog)',en:'Fingerprint (afrog)'},port_scan:{zh:'端口扫描 (fscan)',en:'Port Scan (fscan)'},
+  vuln_scan:{zh:'漏洞扫描 (自动)',en:'Vuln Scan (auto)'},full_scan:{zh:'全面扫描 (自动)',en:'Full Scan (auto)'},
+  auto_detect:{zh:'系统根据目标类型自动选择工具 (IP/CIDR→fscan, URL→nuclei/afrog)',en:'Auto-select tool by target type (IP/CIDR→fscan, URL→nuclei/afrog)'},
+  priority_label:{zh:'优先级 (1-10)',en:'Priority (1-10)'},targets_label:{zh:'目标（每行一个）',en:'Targets (one per line)'},
+  start_scan:{zh:'开始扫描',en:'Start Scan'},enter_target:{zh:'请输入至少一个目标',en:'Enter at least one target'},
+  scan_created:{zh:'扫描已创建',en:'Scan created'},cancel_scan_confirm:{zh:'确定取消此扫描？',en:'Cancel this scan?'},
+  scan_cancelled:{zh:'扫描已取消',en:'Scan cancelled'},cancel_btn:{zh:'取消',en:'Cancel'},
+  all_severities:{zh:'所有严重等级',en:'All Severities'},all_status:{zh:'所有状态',en:'All Status'},
+  open:{zh:'待处理',en:'Open'},confirmed:{zh:'已确认',en:'Confirmed'},fixed:{zh:'已修复',en:'Fixed'},
+  false_positive:{zh:'误报',en:'False Positive'},vulns_count:{zh:'漏洞',en:'Vulnerabilities'},
+  th_severity:{zh:'严重等级',en:'Severity'},th_template:{zh:'模板',en:'Template'},th_cve:{zh:'CVE',en:'CVE'},
+  th_matched:{zh:'匹配位置',en:'Matched At'},th_score:{zh:'分数',en:'Score'},th_confidence:{zh:'置信度',en:'Confidence'},
+  th_found:{zh:'发现时间',en:'Found'},set_status:{zh:'设置状态',en:'Set Status'},confirm:{zh:'确认',en:'Confirm'},
+  no_vulns:{zh:'未发现漏洞',en:'No vulnerabilities found'},
+  vuln_detail:{zh:'漏洞详情',en:'Vulnerability Detail'},cvss_score:{zh:'CVSS评分',en:'CVSS Score'},
+  risk_score:{zh:'风险评分',en:'Risk Score'},cve:{zh:'CVE',en:'CVE'},confidence:{zh:'置信度',en:'Confidence'},
+  matched_at:{zh:'匹配位置',en:'Matched At'},tags:{zh:'标签',en:'Tags'},proof:{zh:'证据',en:'Proof'},
+  request:{zh:'请求',en:'Request'},response:{zh:'响应',en:'Response'},curl_command:{zh:'cURL命令',en:'cURL Command'},
+  references:{zh:'参考链接',en:'References'},update_status:{zh:'更新状态',en:'Update Status'},status_updated:{zh:'状态已更新',en:'Status updated'},
+  builtin:{zh:'内置',en:'BUILTIN'},category:{zh:'分类',en:'Category'},version:{zh:'版本',en:'Version'},
+  output:{zh:'输出',en:'Output'},enabled:{zh:'已启用',en:'Enabled'},disabled:{zh:'已禁用',en:'Disabled'},
+  template:{zh:'模板',en:'Template'},default_args:{zh:'默认参数',en:'Default Args'},
+  total:{zh:'总数',en:'Total'},online:{zh:'在线',en:'Online'},busy:{zh:'忙碌',en:'Busy'},
+  th_os:{zh:'操作系统',en:'OS'},th_running:{zh:'运行中',en:'Running'},th_completed:{zh:'已完成',en:'Completed'},
+  th_failed:{zh:'失败',en:'Failed'},th_cpu:{zh:'CPU',en:'CPU'},th_memory:{zh:'内存',en:'Memory'},
+  th_heartbeat:{zh:'最近心跳',en:'Last Heartbeat'},no_nodes:{zh:'暂无工作节点',en:'No worker nodes'},
+  th_disk:{zh:'磁盘',en:'Disk'},th_actions:{zh:'操作',en:'Actions'},
+  node_detail:{zh:'节点详情',en:'Node Detail'},node_tasks:{zh:'节点任务',en:'Node Tasks'},
+  drain:{zh:'排空(停止接收任务)',en:'Drain (stop receiving tasks)'},offline:{zh:'强制下线',en:'Force Offline'},
+  delete_node_confirm:{zh:'确定删除此节点？',en:'Delete this node?'},node_deleted:{zh:'节点已删除',en:'Node deleted'},
+  drain_confirm:{zh:'确定排空此节点？节点将不再接收新任务',en:'Drain this node? It will stop receiving new tasks'},
+  offline_confirm:{zh:'确定强制下线此节点？',en:'Force this node offline?'},node_draining:{zh:'节点排空中',en:'Node draining'},
+  node_offline:{zh:'节点已下线',en:'Node set offline'},disk_usage:{zh:'磁盘使用',en:'Disk Usage'},
+  uptime:{zh:'运行时长',en:'Uptime'},registered_at:{zh:'注册时间',en:'Registered'},
+  last_seen:{zh:'最近在线',en:'Last Seen'},task_stats:{zh:'任务统计',en:'Task Stats'},
+  running_tasks:{zh:'运行中任务',en:'Running Tasks'},completed_tasks:{zh:'已完成任务',en:'Completed Tasks'},
+  failed_tasks:{zh:'失败任务',en:'Failed Tasks'},recent_tasks:{zh:'最近任务',en:'Recent Tasks'},
+  no_running_tasks:{zh:'暂无运行中任务',en:'No running tasks'},no_recent_tasks:{zh:'暂无任务',en:'No tasks'},
+  drain_node:{zh:'排空',en:'Drain'},force_offline:{zh:'下线',en:'Offline'},delete_node:{zh:'删除',en:'Delete'},
+  view_detail:{zh:'详情',en:'Detail'},back_to_nodes:{zh:'← 返回节点列表',en:'← Back to Nodes'},
+  node_control:{zh:'节点控制',en:'Node Control'},node_info:{zh:'节点信息',en:'Node Info'},
+  task_name:{zh:'任务名称',en:'Task Name'},task_tool:{zh:'工具',en:'Tool'},task_status:{zh:'状态',en:'Status'},
+  task_targets:{zh:'目标',en:'Targets'},task_created:{zh:'创建时间',en:'Created'},
+  th_disk_usage:{zh:'磁盘使用',en:'Disk'},
+  export_csv:{zh:'导出CSV',en:'Export CSV'},project_name:{zh:'项目名称',en:'Project Name'},project_desc:{zh:'项目描述',en:'Description'},
+  create_project:{zh:'+ 新建项目',en:'+ New Project'},edit_project:{zh:'编辑项目',en:'Edit Project'},
+  delete_project_confirm:{zh:'确定删除此项目？',en:'Delete this project?'},project_deleted:{zh:'项目已删除',en:'Project deleted'},
+  no_projects:{zh:'暂无项目',en:'No projects'},select_project:{zh:'选择项目',en:'Select Project'},
+  project:{zh:'项目',en:'Project'},th_task_count:{zh:'任务数',en:'Tasks'},page_prev:{zh:'上一页',en:'Prev'},
+  page_next:{zh:'下一页',en:'Next'},page_total:{zh:'共 {0} 条',en:'Total {0}'},
+  just_now:{zh:'刚刚',en:'just now'},error_prefix:{zh:'错误',en:'Error'},retry:{zh:'重试',en:'Retry'},
+  new_scan_default:{zh:'新扫描',en:'New Scan'},
+  // Cloud
+  cloud_title:{zh:'云服务器管理',en:'Cloud Server Management'},launch_worker:{zh:'+ 启动新节点',en:'+ Launch Worker'},
+  cloud_instances:{zh:'云实例',en:'Cloud Instances'},th_instance_id:{zh:'实例ID',en:'Instance ID'},
+  th_instance_type:{zh:'规格',en:'Type'},th_public_ip:{zh:'公网IP',en:'Public IP'},
+  th_instance_status:{zh:'实例状态',en:'Status'},th_launched:{zh:'启动时间',en:'Launched'},
+  launch_title:{zh:'启动云工作节点',en:'Launch Cloud Worker'},instance_name:{zh:'实例名称',en:'Instance Name'},
+  instance_type:{zh:'实例规格',en:'Instance Type'},launch_count:{zh:'启动数量',en:'Count'},
+  launching:{zh:'启动中...',en:'Launching...'},launch_success:{zh:'节点启动请求已发送',en:'Launch request sent'},
+  terminate_confirm:{zh:'确定终止此实例？',en:'Terminate this instance?'},terminated:{zh:'实例已终止',en:'Instance terminated'},
+  no_cloud_instances:{zh:'暂无云实例',en:'No cloud instances'},cloud_config:{zh:'云平台配置',en:'Cloud Config'},
+  provider:{zh:'提供商',en:'Provider'},region:{zh:'区域',en:'Region'},
+  // Tools custom
+  create_tool:{zh:'+ 添加自定义工具',en:'+ Add Custom Tool'},tool_name:{zh:'工具名称',en:'Tool Name'},
+  display_name:{zh:'显示名称',en:'Display Name'},exec_template:{zh:'执行模板',en:'Exec Template'},
+  output_type:{zh:'输出类型',en:'Output Type'},output_parser:{zh:'输出解析器',en:'Output Parser'},
+  description:{zh:'描述',en:'Description'},tool_created:{zh:'工具已创建',en:'Tool created'},
+  tool_deleted:{zh:'工具已删除',en:'Tool deleted'},delete_confirm_tool:{zh:'确定删除此工具？',en:'Delete this tool?'},
+  edit_tool:{zh:'编辑工具',en:'Edit Tool'},save:{zh:'保存',en:'Save'},tool_updated:{zh:'工具已更新',en:'Tool updated'},
+  // Observer
+  observer_title:{zh:'监控代理状态',en:'Observer Agent Status'},observer_status:{zh:'代理状态',en:'Agent Status'},
+  last_check:{zh:'最近检查',en:'Last Check'},issues_found:{zh:'发现问题',en:'Issues Found'},
+  auto_fixed:{zh:'自动修复',en:'Auto Fixed'},observer_logs:{zh:'监控日志',en:'Observer Logs'},
+  healthy:{zh:'健康',en:'Healthy'},warning:{zh:'警告',en:'Warning'},no_observer_data:{zh:'暂无监控数据',en:'No observer data'},
+  node_health:{zh:'节点健康',en:'Node Health'},task_health:{zh:'任务健康',en:'Task Health'},
+  system_health:{zh:'系统健康',en:'System Health'},
+};
+function t(k){return i18n[k]?.[lang]||i18n[k]?.en||k}
+function setLang(l){lang=l;localStorage.setItem('vuln_lang',l);updateLangBtns();updateSidebar();updateTopbar();render()}
+function updateLangBtns(){const z=$('btnZh'),e=$('btnEn');if(z)z.classList.toggle('active',lang==='zh');if(e)e.classList.toggle('active',lang==='en')}
+function updateSidebar(){const ks=['nav_dashboard','nav_assets','nav_scans','nav_vulns','nav_tools','nav_nodes','nav_cloud','nav_projects','nav_observer','nav_tenants'];document.querySelectorAll('#sideNav a span').forEach((s,i)=>{if(ks[i])s.textContent=t(ks[i])})}
+function updateTopbar(){document.getElementById('refreshTxt').textContent=t('refresh');const titles={};NAV_PAGES.forEach(p=>{titles[p]=t('nav_'+p)});document.getElementById('pageTitle').textContent=titles[page]||page}
+
+async function api(path,opts={}){if(!token){showLogin();throw new Error('Not authenticated')}try{const r=await fetch(API+path,{...opts,headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json',...(opts.headers||{})}});if(r.status===401){token='';localStorage.removeItem('vuln_token');currentUser=null;localStorage.removeItem('vuln_user');showLogin();throw new Error('Session expired')}if(r.status===204)return null;if(r.status>=400){const e=await r.json().catch(()=>({}));throw new Error(e.error||'Request failed')}return r.json()}catch(e){console.error('API error:',e);throw e}}
+
+// ---- Auth UI ----
+function showLogin(){document.getElementById('sidebar').style.display='none';document.getElementById('mainArea').style.display='none';document.getElementById('authArea').style.display='flex';document.getElementById('authContent').innerHTML=`
+<div style="width:380px;max-width:90vw">
+  <div style="text-align:center;margin-bottom:32px"><div style="font-size:28px;font-weight:800;color:var(--primary)"><span style="color:var(--text)">Vuln</span>Platform</div><div style="color:var(--muted);font-size:13px;margin-top:8px">${lang==='zh'?'漏洞管理平台':'Vulnerability Management Platform'}</div></div>
+  <div class="card" style="padding:28px">
+    <h3 style="margin-bottom:20px;font-size:16px;text-align:center">${lang==='zh'?'登录':'Sign In'}</h3>
+    <div class="form-group"><label>${lang==='zh'?'用户名':'Username'}</label><input id="loginUser" placeholder="admin" autofocus></div>
+    <div class="form-group"><label>${lang==='zh'?'密码':'Password'}</label><input id="loginPass" type="password" placeholder="admin123" onkeydown="if(event.key==='Enter')doLogin()"></div>
+    <button class="btn btn-primary" style="width:100%;margin-top:8px;justify-content:center" onclick="doLogin()">${lang==='zh'?'登录':'Sign In'}</button>
+    <div style="text-align:center;margin-top:16px"><a style="color:var(--primary);font-size:13px;cursor:pointer;text-decoration:none" onclick="showRegister()">${lang==='zh'?'没有账号？立即注册':'No account? Register'}</a></div>
+  </div>
+</div>`}
+
+function showRegister(){document.getElementById('authContent').innerHTML=`
+<div style="width:420px;max-width:90vw">
+  <div style="text-align:center;margin-bottom:32px"><div style="font-size:28px;font-weight:800;color:var(--primary)"><span style="color:var(--text)">Vuln</span>Platform</div><div style="color:var(--muted);font-size:13px;margin-top:8px">${lang==='zh'?'创建新账号':'Create Account'}</div></div>
+  <div class="card" style="padding:28px">
+    <h3 style="margin-bottom:20px;font-size:16px;text-align:center">${lang==='zh'?'注册':'Register'}</h3>
+    <div class="form-group"><label>${lang==='zh'?'用户名':'Username'}</label><input id="regUser" placeholder="username" autofocus></div>
+    <div class="form-group"><label>Email</label><input id="regEmail" type="email" placeholder="user@example.com"></div>
+    <div class="form-group"><label>${lang==='zh'?'密码':'Password'}</label><input id="regPass" type="password" placeholder="${lang==='zh'?'至少6位':'At least 6 chars'}"></div>
+    <div class="form-group"><label>${lang==='zh'?'选择组织/公司':'Organization'}</label><select id="regTenant"><option value="">${lang==='zh'?'加载中...':'Loading...'}</option></select></div>
+    <button class="btn btn-primary" style="width:100%;margin-top:8px;justify-content:center" onclick="doRegister()">${lang==='zh'?'注册':'Register'}</button>
+    <div style="text-align:center;margin-top:16px"><a style="color:var(--primary);font-size:13px;cursor:pointer;text-decoration:none" onclick="showLogin()">${lang==='zh'?'已有账号？返回登录':'Already have account? Sign In'}</a></div>
+  </div>
+</div>`;loadTenants()}
+
+async function loadTenants(){try{const r=await fetch(API+'/auth/tenants');const d=await r.json();const list=(d?.data||[]);const sel=$('regTenant');sel.innerHTML=list.length?list.map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join(''):`<option value="">${lang==='zh'?'暂无组织':'No organizations'}</option>`}catch(e){$('regTenant').innerHTML=`<option value="">${lang==='zh'?'加载失败':'Load failed'}</option>`}}
+
+async function doLogin(){const u=$('loginUser')?.value?.trim();const p=$('loginPass')?.value;if(!u||!p){toast(lang==='zh'?'请输入用户名和密码':'Enter username and password','err');return}try{const r=await fetch(API+'/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:u,password:p})});const d=await r.json();if(d.token){token=d.token;currentUser={user_id:d.user_id,username:d.username,role:d.role,tenant_id:d.tenant_id,tenant_name:d.tenant};localStorage.setItem('vuln_token',token);localStorage.setItem('vuln_user',JSON.stringify(currentUser));enterApp()}else{toast(d.error||'Login failed','err')}}catch(e){toast(e.message,'err')}}
+
+async function doRegister(){const u=$('regUser')?.value?.trim();const e=$('regEmail')?.value?.trim();const p=$('regPass')?.value;const t=$('regTenant')?.value;if(!u||!e||!p||!t){toast(lang==='zh'?'请填写所有字段':'Fill all fields','err');return}try{const r=await fetch(API+'/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:u,email:e,password:p,tenant_id:t})});const d=await r.json();if(d.token){token=d.token;currentUser={user_id:d.user_id,username:d.username,role:d.role,tenant_id:d.tenant_id,tenant_name:d.tenant};localStorage.setItem('vuln_token',token);localStorage.setItem('vuln_user',JSON.stringify(currentUser));enterApp()}else{toast(d.error||'Register failed','err')}}catch(e){toast(e.message,'err')}}
+
+function doLogout(){token='';currentUser=null;localStorage.removeItem('vuln_token');localStorage.removeItem('vuln_user');showLogin()}
+
+function enterApp(){document.getElementById('authArea').style.display='none';document.getElementById('sidebar').style.display='flex';document.getElementById('mainArea').style.display='block';if(currentUser?.role==='super_admin'){const orgNav=document.getElementById('navOrgs');if(orgNav)orgNav.style.display='flex'}const info=document.getElementById('userInfo');if(info&&currentUser){info.textContent=currentUser.username+' ('+currentUser.role+') @ '+(currentUser.tenant_name||'-')}updateSidebar();updateTopbar();render()}
+
+// ---- Tenants (super_admin) ----
+async function renderTenants(){const[d,ud]=await Promise.all([api('/tenants'),api('/admin/users')]);const tenants=d?.data||[];const users=ud?.data||[];html('app',`
+  <div style="display:flex;justify-content:space-between;margin-bottom:16px"><h3 style="font-size:14px">${lang==='zh'?'组织管理':'Organization Management'}</h3><button class="btn btn-primary" onclick="modalCreateTenant()">${lang==='zh'?'+ 新建组织':'+ New Organization'}</button></div>
+  <div class="table-wrap"><div class="table-toolbar"><h3>${lang==='zh'?'组织列表':'Organizations'} (${tenants.length})</h3></div>
+  <table><thead><tr><th>${lang==='zh'?'名称':'Name'}</th><th>Slug</th><th>${lang==='zh'?'描述':'Description'}</th><th>${lang==='zh'?'计划':'Plan'}</th><th>${lang==='zh'?'状态':'Status'}</th><th>${lang==='zh'?'用户数':'Users'}</th></tr></thead>
+  <tbody>${tenants.map(t=>{const uc=users.filter(u=>u.tenant_id===t.id).length;return`<tr><td><strong>${esc(t.name)}</strong></td><td class="mono">${esc(t.slug)}</td><td>${esc(t.description||'-')}</td><td>${esc(t.plan)}</td><td>${statusBadge(t.status)}</td><td>${uc}</td></tr>`}).join('')}</tbody></table></div>
+  <div class="table-wrap" style="margin-top:16px"><div class="table-toolbar"><h3>${lang==='zh'?'所有用户':'All Users'} (${users.length})</h3></div>
+  <table><thead><tr><th>${lang==='zh'?'用户名':'Username'}</th><th>Email</th><th>${lang==='zh'?'角色':'Role'}</th><th>${lang==='zh'?'组织':'Organization'}</th><th>${lang==='zh'?'状态':'Status'}</th></tr></thead>
+  <tbody>${users.map(u=>{const tn=tenants.find(t=>t.id===u.tenant_id)?.name||'-';return`<tr><td><strong>${esc(u.username)}</strong></td><td class="mono">${esc(u.email)}</td><td><span class="badge tool">${esc(u.role)}</span></td><td>${esc(tn)}</td><td>${statusBadge(u.status)}</td></tr>`}).join('')}</tbody></table></div>
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;font-size:13px">
+    <span style="color:var(--muted)">${t('page_total').replace('{0}',total)}</span>
+    <div style="display:flex;gap:6px">
+      <button class="btn btn-ghost btn-sm" ${pageN<=1?'disabled':''} onclick="state.scanPage=${pageN-1};render()">← ${t('page_prev')}</button>
+      <span style="padding:4px 12px;color:var(--text)">${pageN} / ${Math.max(1,Math.ceil(total/pageSize))}</span>
+      <button class="btn btn-ghost btn-sm" ${pageN*pageSize>=total?'disabled':''} onclick="state.scanPage=${pageN+1};render()">${t('page_next')} →</button>
+    </div>
+  </div>`)}
+
+function modalCreateTenant(){const m=document.createElement('div');m.className='modal-overlay';m.onclick=e=>{if(e.target===m)m.remove()};m.innerHTML=`<div class="modal"><h3>${lang==='zh'?'新建组织':'New Organization'}</h3><div class="form-group"><label>${lang==='zh'?'名称':'Name'}</label><input id="mTenantName" placeholder="Acme Corp"></div><div class="form-group"><label>Slug</label><input id="mTenantSlug" placeholder="acme-corp"></div><div class="form-group"><label>${lang==='zh'?'描述':'Description'}</label><input id="mTenantDesc" placeholder="Optional description"></div><div class="modal-footer"><button class="btn btn-primary" onclick="createTenant()">${lang==='zh'?'创建':'Create'}</button><button class="btn btn-ghost" onclick="this.closest('.modal-overlay').remove()">${t('cancel')}</button></div></div>`;document.body.appendChild(m);$('mTenantName').focus()}
+async function createTenant(){const name=$('mTenantName').value.trim();const slug=$('mTenantSlug').value.trim();if(!name||!slug){toast(lang==='zh'?'请填写名称和Slug':'Name and slug required','err');return}try{await api('/tenants',{method:'POST',body:JSON.stringify({name,slug,description:$('mTenantDesc').value.trim()})});document.querySelector('.modal-overlay').remove();toast(lang==='zh'?'组织已创建':'Organization created');renderTenants()}catch(e){toast(e.message,'err')}}
+function nav(p){if(p===page)return;page=p;document.querySelectorAll('#sideNav a').forEach(a=>a.classList.remove('active'));const idx=NAV_PAGES.indexOf(p);if(idx>=0)document.querySelector(`#sideNav a:nth-child(${idx+1})`).classList.add('active');updateTopbar();html('app','<div class="loading"><div class="spinner"></div></div>');render()}
+function toast(msg,type='ok'){const el=document.createElement('div');el.className='toast';el.style.background=type==='ok'?'var(--ok)':type==='warn'?'var(--warn)':'var(--danger)';el.textContent=msg;document.body.appendChild(el);setTimeout(()=>el.remove(),3000)}
+function esc(s){if(!s)return'';const d=document.createElement('div');d.textContent=s;return d.innerHTML}
+function timeAgo(d){if(!d)return'-';const s=Math.floor((Date.now()-new Date(d))/1000);if(s<0)return t('just_now');if(s<60)return s+'s';if(s<3600)return Math.floor(s/60)+'m';if(s<86400)return Math.floor(s/3600)+'h';return Math.floor(s/86400)+'d'}
+function sevBadge(s){return`<span class="badge ${s||'info'}">${(s||'info').toUpperCase()}</span>`}
+function statusBadge(s){return`<span class="badge ${s||'unknown'}">${s||'unknown'}</span>`}
+function typeBadge(tp){return`<span class="badge ${tp||'domain'}">${tp||'domain'}</span>`}
+function fmtDuration(ms){if(!ms)return'-';if(ms<1000)return ms+'ms';if(ms<60000)return(ms/1000).toFixed(1)+'s';return(ms/60000).toFixed(1)+'m'}
+function $(id){return document.getElementById(id)}
+function html(el,h){document.getElementById(el).innerHTML=h}
+
+// ---- Dashboard (clickable cards) ----
+async function renderDashboard(){
+  const[ds,vs]=await Promise.all([api('/dashboard/stats'),api('/vulnerabilities/stats')]);
+  const a=ds?.assets||{},v=ds?.vulnerabilities||{},tk=ds?.tasks||{},n=ds?.nodes||{};
+  html('app',`
+    <div class="cards">
+      <div class="card blue clickable" onclick="nav('assets')"><div class="label">${t('total_assets')}</div><div class="value">${a.Total||0}</div><div class="sub">${a.Active||0} ${t('active_count')}</div></div>
+      <div class="card red clickable" onclick="state.vulnSev='critical';nav('vulns')"><div class="label">${t('critical')}</div><div class="value">${v.BySeverity?.critical||0}</div><div class="sub">${t('vulns_label')}</div></div>
+      <div class="card orange clickable" onclick="state.vulnSev='high';nav('vulns')"><div class="label">${t('high')}</div><div class="value">${v.BySeverity?.high||0}</div><div class="sub">${t('vulns_label')}</div></div>
+      <div class="card purple clickable" onclick="nav('vulns')"><div class="label">${t('open_vulns')}</div><div class="value">${v.Open||0}</div><div class="sub">${t('need_attention')}</div></div>
+      <div class="card cyan clickable" onclick="nav('scans')"><div class="label">${t('pending_tasks')}</div><div class="value">${tk.pending_tasks||0}</div><div class="sub">${tk.running_tasks||0} ${t('running')}</div></div>
+      <div class="card green clickable" onclick="nav('nodes')"><div class="label">${t('online_workers')}</div><div class="value">${n.Online||0}</div><div class="sub">${n.TotalCapacity||0} ${t('capacity')}</div></div>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+      <div class="table-wrap"><div class="table-toolbar"><h3>${t('severity_dist')}</h3></div><div style="padding:16px"><div class="stats-row">
+        ${['critical','high','medium','low','info'].map(k=>{const c=v.BySeverity?.[k]||0;const colors={critical:'var(--danger)',high:'var(--warn)',medium:'var(--primary)',low:'var(--ok)',info:'var(--purple)'};const labels={critical:t('critical'),high:t('high'),medium:lang==='zh'?'中危':'Medium',low:lang==='zh'?'低危':'Low',info:'Info'};return`<div class="stats-item" style="cursor:pointer" onclick="state.vulnSev='${k}';nav('vulns')"><div class="num" style="color:${colors[k]}">${c}</div><div class="lbl">${labels[k]}</div></div>`}).join('')}
+      </div></div></div>
+      <div class="table-wrap"><div class="table-toolbar"><h3>${t('asset_sources')}</h3></div><div style="padding:16px"><div class="stats-row">
+        <div class="stats-item" style="cursor:pointer" onclick="nav('assets')"><div class="num" style="color:var(--primary)">${a.ByType?.domain||0}</div><div class="lbl">${t('domains')}</div></div>
+        <div class="stats-item" style="cursor:pointer" onclick="nav('assets')"><div class="num" style="color:var(--warn)">${a.ByType?.ip||0}</div><div class="lbl">${t('ips')}</div></div>
+        <div class="stats-item" style="cursor:pointer" onclick="nav('assets')"><div class="num" style="color:var(--ok)">${a.ByType?.url||0}</div><div class="lbl">${t('urls')}</div></div>
+        <div class="stats-item" style="cursor:pointer" onclick="nav('assets')"><div class="num" style="color:var(--purple)">${a.ByType?.service||0}</div><div class="lbl">${t('services')}</div></div>
+      </div></div></div>
+    </div>
+    <div style="margin-top:16px"><div class="table-wrap"><div class="table-toolbar"><h3>${t('recent_scans')}</h3><button class="btn btn-ghost btn-sm" onclick="nav('scans')">${t('view_all')}</button></div>
+    <table><thead><tr><th>${t('th_name')}</th><th>${t('th_type')}</th><th>${t('th_tool')}</th><th>${t('th_status')}</th><th>${t('assets_found')}</th><th>${t('vulnerabilities_found')}</th><th>${t('th_duration')}</th><th>${t('th_created')}</th></tr></thead><tbody id="recentScans"></tbody></table></div></div>`);
+  const sd=await api('/scans?limit=5');
+  const rows=(sd?.data||[]).map(s=>{const sm=s.result_summary||{};const tc={vuln:'vuln',subdomain:'subdomain',fingerprint:'fingerprint',port:'port',full:'full'};return`<tr><td><strong>${esc(s.name)}</strong></td><td><span class="scan-icon ${tc[s.scan_type]||''}">${(s.scan_type||'').substring(0,3).toUpperCase()}</span></td><td><span class="badge tool">${s.tool_name||'-'}</span></td><td>${statusBadge(s.status)}</td><td>${sm.assets_found||0}</td><td>${sm.vulns_found||0}</td><td>${fmtDuration(sm.execution_time)}</td><td>${timeAgo(s.created_at)}</td></tr>`}).join('');
+  $('recentScans').innerHTML=rows||`<tr><td colspan="8" class="empty">${t('no_scans')}</td></tr>`;
+}
+
+// ---- Assets ----
+async function renderAssets(){const q=state.assetSearch||'';const d=await api('/assets?limit=50&search='+encodeURIComponent(q));const assets=d?.data||[];html('app',`
+  <div style="margin-bottom:16px;display:flex;justify-content:space-between"><input class="search-input" id="assetQ" placeholder="${t('search_assets')}" value="${esc(q)}" onkeydown="if(event.key==='Enter'){state.assetSearch=this.value;renderAssets()}"><button class="btn btn-ghost btn-sm" onclick="doExport('assets')">${t('export_csv')}</button><button class="btn btn-primary" onclick="modalCreateAsset()">${t('add_asset')}</button></div>
+  <div class="table-wrap"><div class="table-toolbar"><h3>${t('asset_count')} <span style="color:var(--muted2);font-weight:400">(${d?.total||0})</span></h3></div>
+  <table><thead><tr><th>${t('th_value')}</th><th>${t('th_type')}</th><th>${t('th_ip')}</th><th>${t('th_port')}</th><th>${t('th_title')}</th><th>${t('th_tech')}</th><th>${t('th_cdn')}</th><th>${t('th_status')}</th><th>${t('th_source')}</th><th>${t('th_updated')}</th><th></th></tr></thead>
+  <tbody>${assets.length?assets.map(a=>`<tr><td><strong style="cursor:pointer" onclick="showAssetDetail('${a.id}')">${esc(a.value)}</strong></td><td>${typeBadge(a.asset_type)}</td><td class="mono">${a.ip||'-'}</td><td>${a.port||'-'}</td><td class="truncate">${esc((a.title||'').substring(0,50))}</td><td>${(a.tech_stack||[]).slice(0,3).map(tp=>`<span class="badge tool">${esc(tp)}</span>`).join(' ')}</td><td>${a.cdn||'-'}</td><td>${statusBadge(a.status)}</td><td>${a.source||'-'}</td><td>${timeAgo(a.updated_at)}</td><td class="actions-cell"><button class="btn btn-danger btn-sm" onclick="deleteAsset('${a.id}')">${t('del')}</button></td></tr>`).join(''):`<tr><td colspan="11" class="empty">${t('no_assets')}</td></tr>`}</tbody></table></div>`)}
+async function showAssetDetail(id){const a=await api('/assets/'+id);if(!a)return;const m=document.createElement('div');m.className='modal-overlay';m.onclick=e=>{if(e.target===m)m.remove()};m.innerHTML=`<div class="modal"><h3>${t('asset_detail')}</h3><div class="detail-grid"><dt>${t('th_value')}</dt><dd><strong>${esc(a.value)}</strong></dd><dt>${t('th_type')}</dt><dd>${typeBadge(a.asset_type)}</dd><dt>${t('host')}</dt><dd>${esc(a.host)}</dd><dt>${t('th_ip')}</dt><dd class="mono">${a.ip||'-'}</dd><dt>${t('th_port')}</dt><dd>${a.port||'-'}</dd><dt>${t('protocol')}</dt><dd>${a.protocol||'-'}</dd><dt>${t('status_code')}</dt><dd>${a.status_code||'-'}</dd><dt>${t('th_title')}</dt><dd>${esc(a.title||'-')}</dd><dt>${t('tech_stack')}</dt><dd>${(a.tech_stack||[]).join(', ')||'-'}</dd><dt>${t('th_cdn')}</dt><dd>${a.cdn||'-'}</dd><dt>${t('waf')}</dt><dd>${a.waf||'-'}</dd><dt>${t('th_status')}</dt><dd>${statusBadge(a.status)}</dd><dt>${t('th_source')}</dt><dd>${a.source||'-'}</dd><dt>${t('first_seen')}</dt><dd>${a.created_at||'-'}</dd><dt>${t('last_seen')}</dt><dd>${a.last_seen_at||'-'}</dd></div>${a.tls_info?`<div style="margin-top:16px"><h4 style="font-size:13px;margin-bottom:8px">${t('tls_info')}</h4><div class="detail-grid"><dt>${t('tls_version')}</dt><dd>${a.tls_info.version||'-'}</dd><dt>${t('tls_issuer')}</dt><dd>${esc(a.tls_info.cert_issuer||'-')}</dd><dt>${t('tls_subject')}</dt><dd>${esc(a.tls_info.cert_subject||'-')}</dd><dt>${t('tls_expires')}</dt><dd>${a.tls_info.cert_not_after||'-'}</dd></div></div>`:''}<div class="modal-footer"><button class="btn btn-ghost" onclick="this.closest('.modal-overlay').remove()">${t('close')}</button></div></div>`;document.body.appendChild(m)}
+function modalCreateAsset(){const m=document.createElement('div');m.className='modal-overlay';m.onclick=e=>{if(e.target===m)m.remove()};m.innerHTML=`<div class="modal"><h3>${t('add_asset_title')}</h3><div class="form-group"><label>${t('value')}</label><input id="mAssetVal" placeholder="example.com / 192.168.1.1"></div><div class="form-row"><div class="form-group"><label>${t('type')}</label><select id="mAssetType"><option value="domain">Domain</option><option value="ip">IP</option><option value="url">URL</option><option value="subnet">Subnet</option></select></div><div class="form-group"><label>${t('source')}</label><select id="mAssetSrc"><option value="manual">${t('manual')}</option></select></div></div><div class="modal-footer"><button class="btn btn-primary" onclick="createAsset()">${t('add')}</button><button class="btn btn-ghost" onclick="this.closest('.modal-overlay').remove()">${t('cancel')}</button></div></div>`;document.body.appendChild(m);$('mAssetVal').focus()}
+async function createAsset(){const v=$('mAssetVal').value.trim();if(!v){toast(t('enter_value'),'err');return}try{await api('/assets',{method:'POST',body:JSON.stringify({value:v,type:$('mAssetType').value,source:$('mAssetSrc').value})});document.querySelector('.modal-overlay').remove();toast(t('asset_added'));renderAssets()}catch(e){toast(e.message,'err')}}
+async function deleteAsset(id){if(!confirm(t('delete_confirm_asset')))return;try{await api('/assets/'+id,{method:'DELETE'});toast(t('asset_deleted'));renderAssets()}catch(e){toast(e.message,'err')}}
+
+// ---- Scans ----
+async function renderScans(){
+  const pageN=state.scanPage||1;const pageSize=30;const projFilter=state.projectFilter||'';
+  const[scanData,projData]=await Promise.all([api(projFilter?`/scans?limit=${pageSize}&offset=${(pageN-1)*pageSize}&project_id=${projFilter}`:`/scans?limit=${pageSize}&offset=${(pageN-1)*pageSize}`),api('/projects?limit=100').catch(()=>null)]);
+  const scans=scanData?.data||[];const total=scanData?.total||0;
+  const projects=projData?.data||[];
+  const projMap={};projects.forEach(p=>projMap[p.id]=p.name);
+  const projName=projFilter?projMap[projFilter]||projFilter:'';
+  const tc={vuln:'vuln',subdomain:'subdomain',fingerprint:'fingerprint',port:'port',full:'full'};
+  const running=scans.filter(s=>s.status==='running').length;
+  const pending=scans.filter(s=>s.status==='pending').length;
+  const completed=scans.filter(s=>s.status==='completed').length;
+  const failed=scans.filter(s=>s.status==='failed').length;
+  const projOpts=projects.map(p=>'<option value="'+p.id+'"'+(projFilter===p.id?' selected':'')+'>'+esc(p.name)+'</option>').join('');
+  html('app',`
+  <div style="display:flex;justify-content:space-between;margin-bottom:16px;align-items:center"><div style="display:flex;gap:8px;align-items:center"><h3 style="font-size:15px;margin:0">${projFilter?'\u{1F4C1} '+esc(projName):''}</h3>${projFilter?'<button class="btn btn-ghost btn-sm" onclick="state.projectFilter=\'\';state.scanPage=1;render()" style="font-size:11px">\u2715 '+esc(lang==='zh'?'清除筛选':'Clear')+'</button>':''}</div><div style="display:flex;gap:8px">
+    <button class="btn btn-ghost btn-sm" onclick="exportScans()">${lang==='zh'?'导出扫描结果':'Export Scans'}</button>
+    <button class="btn btn-primary" onclick="modalCreateScan()">${t('new_scan')}</button>
+  </div></div>
+  <div class="cards"><div class="card blue"><div class="label">${t('total')}</div><div class="value">${total}</div></div><div class="card green"><div class="label">${t('completed')}</div><div class="value">${completed}</div></div><div class="card orange"><div class="label">${t('running')}</div><div class="value">${running}</div></div><div class="card red"><div class="label">${t('failed')}</div><div class="value">${failed}</div></div></div>
+  <div class="table-wrap"><div class="table-toolbar"><h3>${t('scan_tasks')}</h3><div style="display:flex;gap:8px;align-items:center"><select id="scanProjectFilter" style="width:auto;padding:4px 8px;font-size:12px" onchange="state.projectFilter=this.value;state.scanPage=1;render()"><option value="">${lang==='zh'?'所有项目':'All Projects'}</option>${projOpts}</select></div></div>
+  <table><thead><tr><th></th><th>${t('th_name')}</th><th>${t('th_tool')}</th><th>${t('th_status')}</th><th>${t('th_targets')}</th><th>${lang==='zh'?'执行节点':'Worker'}</th><th>${t('assets_found')}</th><th>${t('vulnerabilities_found')}</th><th>${t('th_duration')}</th><th>${t('th_created')}</th><th></th></tr></thead>
+  <tbody>${scans.length?scans.map(s=>{const sm=s.result_summary||{};return`<tr><td><span class="scan-icon ${tc[s.scan_type]||''}">${(s.scan_type||'').substring(0,3).toUpperCase()}</span></td><td><strong style="cursor:pointer;color:var(--primary)" onclick="showScanDetail('${s.id}')">${esc(s.name)}</strong></td><td><span class="badge tool">${s.tool_name||'-'}</span></td><td>${statusBadge(s.status)}</td><td class="truncate" style="max-width:180px">${(s.targets||[]).join(', ')}</td><td style="font-size:12px">${esc(s.worker_name||'-')}</td><td>${sm.assets_found||0}</td><td>${sm.vulns_found||0}</td><td>${fmtDuration(sm.execution_time)}</td><td>${timeAgo(s.created_at)}</td><td class="actions-cell">${s.status==='pending'||s.status==='running'?`<button class="btn btn-danger btn-sm" onclick="cancelScan('${s.id}')">${t('cancel_btn')}</button>`:''}</td></tr>`}).join(''):`<tr><td colspan="11" class="empty">${t('no_scans_tasks')}</td></tr>`}</tbody></table></div>`)}
+
+async function showScanDetail(id){const s=await api('/scans/'+id);if(!s)return;const sm=s.result_summary||{};const m=document.createElement('div');m.className='modal-overlay';m.onclick=e=>{if(e.target===m)m.remove()};m.innerHTML=`<div class="modal wide"><h3>${t('scan_detail')}: ${esc(s.name)}</h3>
+<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin-bottom:20px"><div class="stats-item"><div class="num">${statusBadge(s.status)}</div><div class="lbl">${t('th_status')}</div></div><div class="stats-item"><div class="num">${sm.assets_found||0}</div><div class="lbl">${t('assets_found')}</div></div><div class="stats-item"><div class="num">${sm.vulns_found||0}</div><div class="lbl">${t('vulnerabilities_found')}</div></div></div>
+<div class="detail-grid">
+<dt>ID</dt><dd class="mono">${s.id}</dd>
+<dt>${t('scan_type')}</dt><dd>${s.scan_type}</dd>
+<dt>${t('tool')}</dt><dd><span class="badge tool">${s.tool_name||'-'}</span></dd>
+<dt>${lang==='zh'?'执行节点':'Worker'}</dt><dd>${esc(s.worker_name||'-')}</dd>
+<dt>${t('targets')}</dt><dd>${(s.targets||[]).join(', ')}</dd>
+<dt>${t('created')}</dt><dd>${s.created_at||'-'}</dd>
+<dt>${t('started')}</dt><dd>${s.started_at||'-'}</dd>
+<dt>${t('completed')}</dt><dd>${s.completed_at||'-'}</dd>
+<dt>${t('th_duration')}</dt><dd>${fmtDuration(sm.execution_time)}</dd>
+</div>${s.error_message?`<div style="margin-top:16px"><h4 style="font-size:13px;color:var(--danger)">${t('error')}</h4><div class="code-block">${esc(s.error_message)}</div></div>`:''}${sm.vulnerabilities&&sm.vulnerabilities.length?`<div style="margin-top:16px"><h4>${t('vulns_found_label')}</h4><table><thead><tr><th>${t('th_severity')}</th><th>${t('th_template')}</th><th>${t('th_matched')}</th></tr></thead><tbody>${sm.vulnerabilities.map(v=>`<tr><td>${sevBadge(v.severity)}</td><td class="mono">${esc(v.template_id)}</td><td>${esc(v.asset_value)}</td></tr>`).join('')}</tbody></table></div>`:''}
+<div class="modal-footer"><button class="btn btn-ghost" onclick="this.closest('.modal-overlay').remove()">${t('close')}</button></div></div>`;document.body.appendChild(m)}
+
+function modalCreateScan(){
+  // Load projects first
+  api('/projects?limit=100').then(pd=>{
+    const projects=pd?.data||[];
+    const m=document.createElement('div');m.className='modal-overlay';m.onclick=e=>{if(e.target===m)m.remove()};
+    m.innerHTML=`<div class="modal"><h3>${t('create_scan')}</h3>
+    <div class="form-row"><div class="form-group"><label>${t('project')}</label><select id="mScanProject"><option value="">${lang==='zh'?'不指定':'No project'}</option>${projects.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></div><div class="form-group"><label>${t('scan_name')}</label><input id="mScanName" value="${t('new_scan_default')}"></div></div>
+    <div class="form-row"><div class="form-group"><label>${t('scan_type_label')}</label><select id="mScanType"><option value="full" selected>${t('full_scan')}</option><option value="vuln">${t('vuln_scan')}</option><option value="port">${t('port_scan')}</option><option value="fingerprint">${t('http_fingerprint')}</option></select></div><div class="form-group"><label>${t('priority_label')}</label><input id="mScanPri" type="number" value="5" min="1" max="10"></div></div>
+    <div style="padding:8px 12px;background:var(--bg);border:1px solid var(--border);border-radius:6px;margin-bottom:14px;font-size:12px;color:var(--cyan)">${t('auto_detect')}</div>
+    <div class="form-group"><label>${t('targets_label')}</label><textarea id="mScanTargets" rows="5" placeholder="192.168.1.0/24&#10;10.0.0.1&#10;http://example.com&#10;example.com"></textarea></div>
+    <div class="modal-footer"><button class="btn btn-primary" onclick="createScan()">${t('start_scan')}</button><button class="btn btn-ghost" onclick="this.closest('.modal-overlay').remove()">${t('cancel')}</button></div></div>`;
+    document.body.appendChild(m);$('mScanName').focus()
+  }).catch(()=>{/* fallback without projects */const m=document.createElement('div');m.className='modal-overlay';m.onclick=e=>{if(e.target===m)m.remove()};m.innerHTML=`<div class="modal"><h3>${t('create_scan')}</h3><div class="form-group"><label>${t('scan_name')}</label><input id="mScanName" value="${t('new_scan_default')}"></div><div class="form-row"><div class="form-group"><label>${t('scan_type_label')}</label><select id="mScanType"><option value="full" selected>${t('full_scan')}</option></select></div><div class="form-group"><label>${t('priority_label')}</label><input id="mScanPri" type="number" value="5"></div></div><div class="form-group"><label>${t('targets_label')}</label><textarea id="mScanTargets" rows="5"></textarea></div><div class="modal-footer"><button class="btn btn-primary" onclick="createScan()">${t('start_scan')}</button><button class="btn btn-ghost" onclick="this.closest('.modal-overlay').remove()">${t('cancel')}</button></div></div>`;document.body.appendChild(m)})
+}
+async function createScan(){const name=$('mScanName').value.trim();const type=$('mScanType').value;const pri=parseInt($('mScanPri').value)||5;const targets=$('mScanTargets').value.split('\n').map(s=>s.trim()).filter(Boolean);if(!targets.length){toast(t('enter_target'),'err');return}
+const body={name,scan_type:type,targets,priority:pri};
+const pid=$('mScanProject')?.value;if(pid)body.project_id=pid;
+try{const r=await api('/scans',{method:'POST',body:JSON.stringify(body)});document.querySelector('.modal-overlay').remove();if(r.tasks_created){toast(`${lang==='zh'?'已创建':'Created'} ${r.tasks_created} ${lang==='zh'?'个任务':'tasks'} (${r.total_targets} ${lang==='zh'?'个目标':'targets'})`)}else{toast(t('scan_created'))}page='scans';render()}catch(e){toast(e.message,'err')}}
+async function exportScans(){try{const r=await api('/exports',{method:'POST',body:JSON.stringify({resource_type:'scans',format:'csv'})});if(r.file_path){window.open('/api/v1/exports/'+encodeURIComponent(r.file_path.split('/').pop())+'/download?path='+encodeURIComponent(r.file_path),'_blank');toast(lang==='zh'?'导出成功':'Exported')}else{toast(lang==='zh'?'导出失败':'Export failed','err')}}catch(e){toast(e.message,'err')}}
+async function cancelScan(id){if(!confirm(t('cancel_scan_confirm')))return;try{await api('/scans/'+id+'/cancel',{method:'POST'});toast(t('scan_cancelled'));renderScans()}catch(e){toast(e.message,'err')}}
+function modalBatchScan(){const m=document.createElement('div');m.className='modal-overlay';m.onclick=e=>{if(e.target===m)m.remove()};m.innerHTML=`<div class="modal"><h3>${lang==='zh'?'批量扫描':'Batch Scan'}</h3><div class="form-group"><label>${lang==='zh'?'目标列表 (每行一个)':'Targets (one per line)'}</label><textarea id="mBSTargets" rows="5" style="width:100%;background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:8px;color:var(--fg);font-family:monospace" placeholder="example.com&#10;test.com&#10;192.168.1.0/24"></textarea></div><div class="form-group"><label>${lang==='zh'?'扫描类型':'Scan Types'}</label><div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:4px"><label style="display:flex;align-items:center;gap:4px"><input type="checkbox" class="bs-type" value="port" checked> Port</label><label style="display:flex;align-items:center;gap:4px"><input type="checkbox" class="bs-type" value="vuln" checked> Vuln</label><label style="display:flex;align-items:center;gap:4px"><input type="checkbox" class="bs-type" value="subdomain"> Subdomain</label><label style="display:flex;align-items:center;gap:4px"><input type="checkbox" class="bs-type" value="fingerprint"> Fingerprint</label><label style="display:flex;align-items:center;gap:4px"><input type="checkbox" class="bs-type" value="full"> Full</label></div></div><div class="form-row"><div class="form-group"><label>${lang==='zh'?'名称前缀':'Name Prefix'}</label><input id="mBSPrefix" value="batch" style="width:100%"></div></div><div class="modal-footer"><button class="btn btn-primary" onclick="batchScan()">${lang==='zh'?'创建':'Create'}</button><button class="btn btn-ghost" onclick="this.closest('.modal-overlay').remove()">${t('cancel')}</button></div></div>`;document.body.appendChild(m);$('mBSTargets').focus()}
+async function batchScan(){const targets=$('mBSTargets').value.split('\n').map(s=>s.trim()).filter(Boolean);const types=[...document.querySelectorAll('.bs-type:checked')].map(c=>c.value);if(!targets.length){toast(lang==='zh'?'请输入目标':'Enter targets','err');return}if(!types.length){toast(lang==='zh'?'请选择扫描类型':'Select scan types','err');return}const prefix=$('mBSPrefix').value.trim()||'batch';try{const d=await api('/scans/batch',{method:'POST',body:JSON.stringify({targets,scan_types:types,name_prefix:prefix})});document.querySelector('.modal-overlay').remove();toast(lang==='zh'?`已创建 ${d.created||0} 个扫描任务`:`Created ${d.created||0} scan tasks`);renderScans()}catch(e){toast(e.message,'err')}}
+function modalSmartScan(){const m=document.createElement('div');m.className='modal-overlay';m.onclick=e=>{if(e.target===m)m.remove()};m.innerHTML=`<div class="modal"><h3>${lang==='zh'?'智能扫描':'Smart Scan'}</h3><p style="color:var(--muted);font-size:13px;margin-bottom:12px">${lang==='zh'?'自动识别资产类型 (IP/域名/URL)，编排多阶段扫描流水线':'Auto-detect asset type (IP/domain/URL) and orchestrate multi-stage scan pipelines'}</p><div class="form-group"><label>${lang==='zh'?'目标列表 (每行一个，可混合IP/域名/URL)':'Targets (one per line, mixed IP/domain/URL)'}</label><textarea id="mSSTargets" rows="6" style="width:100%;background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:8px;color:var(--fg);font-family:monospace" placeholder="example.com&#10;192.168.1.0/24&#10;http://test.example.com:8080/admin"></textarea></div><div class="form-row"><div class="form-group"><label>${lang==='zh'?'名称':'Name'}</label><input id="mSSName" value="smart-scan" style="width:100%"></div><div class="form-group"><label>${lang==='zh'?'最大目标数/阶段':'Max targets/stage'}</label><input id="mSSMax" type="number" value="5000" min="100" style="width:100%"></div></div><div class="modal-footer"><button class="btn btn-primary" onclick="smartScan()">${lang==='zh'?'启动智能扫描':'Start Smart Scan'}</button><button class="btn btn-ghost" onclick="this.closest('.modal-overlay').remove()">${t('cancel')}</button></div></div>`;document.body.appendChild(m);$('mSSTargets').focus()}
+async function smartScan(){const targets=$('mSSTargets').value.split('\n').map(s=>s.trim()).filter(Boolean);if(!targets.length){toast(lang==='zh'?'请输入目标':'Enter targets','err');return}const name=$('mSSName').value.trim()||'smart-scan';const maxTargets=parseInt($('mSSMax').value)||5000;try{const d=await api('/scans/smart',{method:'POST',body:JSON.stringify({name,targets,config:{stop_on_failure:false,max_targets_per_stage:maxTargets,timeout:1800}})});document.querySelector('.modal-overlay').remove();const pipelines=d.pipelines||[];const summary=pipelines.map(p=>`${p.input_type}: ${p.input_targets?.length||0} targets (${p.stages?.length||0} stages)`).join('\n');toast(lang==='zh'?`已创建 ${pipelines.length} 个扫描流水线`:`Created ${pipelines.length} scan pipelines`);renderScans()}catch(e){toast(e.message,'err')}}
+
+// ---- Vulnerabilities ----
+async function renderVulns(){const sev=state.vulnSev||'';const st=state.vulnStatus||'';let p='/vulnerabilities?limit=50';if(sev)p+='&severity='+sev;if(st)p+='&status='+st;const d=await api(p);const vulns=d?.data||[];html('app',`
+  <div style="display:flex;gap:8px;margin-bottom:16px;align-items:center;flex-wrap:wrap">
+    <select onchange="state.vulnSev=this.value;renderVulns()" style="max-width:160px"><option value="">${t('all_severities')}</option><option value="critical" ${sev==='critical'?'selected':''}>${t('critical')}</option><option value="high" ${sev==='high'?'selected':''}>${t('high')}</option><option value="medium" ${sev==='medium'?'selected':''}>${lang==='zh'?'中危':'Medium'}</option><option value="low" ${sev==='low'?'selected':''}>${lang==='zh'?'低危':'Low'}</option><option value="info" ${sev==='info'?'selected':''}>Info</option></select>
+    <select onchange="state.vulnStatus=this.value;renderVulns()" style="max-width:160px"><option value="">${t('all_status')}</option><option value="open" ${st==='open'?'selected':''}>${t('open')}</option><option value="confirmed" ${st==='confirmed'?'selected':''}>${t('confirmed')}</option><option value="fixed" ${st==='fixed'?'selected':''}>${t('fixed')}</option><option value="false_positive" ${st==='false_positive'?'selected':''}>${t('false_positive')}</option></select>
+    <span style="flex:1"></span></div>
+  <div class="table-wrap"><div class="table-toolbar"><h3>${t('vulns_count')} <span style="color:var(--muted2);font-weight:400">(${d?.total||0})</span></h3></div>
+  <table><thead><tr><th>${t('th_severity')}</th><th>${t('th_name')}</th><th>${t('th_status')}</th><th>${t('th_template')}</th><th>${t('th_cve')}</th><th>${t('th_matched')}</th><th>${t('th_score')}</th><th>${t('th_confidence')}</th><th>${t('th_found')}</th><th></th></tr></thead>
+  <tbody>${vulns.length?vulns.map(v=>`<tr><td>${sevBadge(v.severity)}</td><td><strong style="cursor:pointer" onclick="showVulnDetail('${v.id}')">${esc((v.name||'').substring(0,60))}</strong></td><td>${statusBadge(v.status)}</td><td class="mono truncate">${esc(v.template_id||'-')}</td><td class="mono">${v.cve_id||'-'}</td><td class="truncate">${esc(v.matched_at||'-')}</td><td><strong>${v.risk_score||0}</strong></td><td>${v.confidence||'-'}</td><td>${timeAgo(v.created_at)}</td><td class="actions-cell">${v.status==='open'||v.status==='confirmed'?`<select onchange="updateVulnStatus('${v.id}',this.value)" style="width:auto;padding:2px 6px;font-size:11px"><option value="">${t('set_status')}</option><option value="confirmed">${t('confirm')}</option><option value="fixed">${t('fixed')}</option><option value="false_positive">${t('false_positive')}</option></select>`:''}</td></tr>`).join(''):`<tr><td colspan="10" class="empty">${t('no_vulns')}</td></tr>`}</tbody></table></div>`)}
+async function showVulnDetail(id){const v=await api('/vulnerabilities/'+id);if(!v)return;const m=document.createElement('div');m.className='modal-overlay';m.onclick=e=>{if(e.target===m)m.remove()};m.innerHTML=`<div class="modal wide"><h3>${t('vuln_detail')}</h3><div style="display:grid;grid-template-columns:auto 1fr;gap:10px 20px;margin-bottom:20px"><div class="stats-item" style="text-align:center;min-width:80px"><div class="num">${sevBadge(v.severity)}</div><div class="lbl">${t('th_severity')}</div></div><div><h4 style="font-size:15px;margin-bottom:4px">${esc(v.name)}</h4><span style="color:var(--muted)">${esc(v.template_id||'')}</span></div></div><div class="detail-grid"><dt>${t('th_status')}</dt><dd>${statusBadge(v.status)}</dd><dt>${t('cvss_score')}</dt><dd>${v.cvss_score||'-'}</dd><dt>${t('risk_score')}</dt><dd><strong>${v.risk_score||0}</strong></dd><dt>${t('cve')}</dt><dd class="mono">${v.cve_id||'-'}</dd><dt>${t('confidence')}</dt><dd>${v.confidence||'-'}</dd><dt>${t('matched_at')}</dt><dd class="mono">${esc(v.matched_at||'-')}</dd><dt>${t('first_seen')}</dt><dd>${v.first_seen_at||'-'}</dd><dt>${t('last_seen')}</dt><dd>${v.last_seen_at||'-'}</dd></div>${v.tags&&v.tags.length?`<div style="margin-top:12px"><span style="color:var(--muted);font-size:12px">${t('tags')}: </span>${v.tags.map(tg=>`<span class="badge tool">${esc(tg)}</span>`).join(' ')}</div>`:''}${v.proof?`<div style="margin-top:16px"><h4 style="font-size:13px;margin-bottom:8px">${t('proof')}</h4><div class="code-block">${esc(v.proof)}</div></div>`:''}${v.request?`<div style="margin-top:16px"><h4 style="font-size:13px;margin-bottom:8px">${t('request')}</h4><div class="code-block">${esc(v.request)}</div></div>`:''}${v.response?`<div style="margin-top:16px"><h4 style="font-size:13px;margin-bottom:8px">${t('response')}</h4><div class="code-block">${esc((v.response||'').substring(0,2000))}</div></div>`:''}${v.curl_command?`<div style="margin-top:16px"><h4 style="font-size:13px;margin-bottom:8px">${t('curl_command')}</h4><div class="code-block">${esc(v.curl_command)}</div></div>`:''}${v.references&&v.references.length?`<div style="margin-top:16px"><h4 style="font-size:13px;margin-bottom:8px">${t('references')}</h4>${v.references.map(r=>`<div style="margin-bottom:4px"><a href="${esc(r)}" target="_blank" style="color:var(--primary);font-size:12px;word-break:break-all">${esc(r)}</a></div>`).join('')}</div>`:''}<div class="modal-footer">${v.status==='open'||v.status==='confirmed'?`<select id="vDetailStatus" style="width:auto"><option value="confirmed">${t('confirmed')}</option><option value="fixed">${t('fixed')}</option><option value="false_positive">${t('false_positive')}</option></select><button class="btn btn-primary" onclick="updateVulnStatus('${v.id}',document.getElementById('vDetailStatus').value)">${t('update_status')}</button>`:''}<button class="btn btn-ghost" onclick="this.closest('.modal-overlay').remove()">${t('close')}</button></div></div>`;document.body.appendChild(m)}
+async function updateVulnStatus(id,status){if(!status)return;try{await api('/vulnerabilities/'+id+'/status',{method:'PUT',body:JSON.stringify({status})});toast(t('status_updated'));document.querySelector('.modal-overlay')?.remove();renderVulns()}catch(e){toast(e.message,'err')}}
+
+// ---- Tools (with custom upload) ----
+async function renderTools(){const d=await api('/tools');const tools=d?.data||[];html('app',`
+  <div style="display:flex;justify-content:space-between;margin-bottom:16px"><span></span><button class="btn btn-primary" onclick="modalCreateTool()">${t('create_tool')}</button></div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:16px">
+  ${tools.map(tp=>`<div class="card" style="padding:20px"><div style="display:flex;justify-content:space-between;align-items:start;margin-bottom:12px"><div><div style="font-size:15px;font-weight:700">${esc(tp.display_name||tp.name)}</div><div style="font-size:12px;color:var(--muted)">${esc(tp.description||'')}</div></div>${tp.is_builtin?`<span style="font-size:10px;background:var(--primary);color:#fff;padding:2px 6px;border-radius:3px">${t('builtin')}</span>`:''}</div><div style="display:flex;gap:16px;font-size:12px;color:var(--muted)"><div>${t('category')}: <span style="color:var(--text)">${tp.category}</span></div><div>${t('version')}: <span style="color:var(--text)">${tp.version}</span></div><div>${t('output')}: <span style="color:var(--text)">${tp.output_type}</span></div></div><div style="margin-top:10px;display:flex;gap:8px"><span class="badge tool">${tp.output_parser}</span><span class="badge ${tp.enabled?'active':'inactive'}">${tp.enabled?t('enabled'):t('disabled')}</span></div><details style="margin-top:12px"><summary style="font-size:12px;color:var(--muted);cursor:pointer">${t('template')}</summary><div class="code-block" style="margin-top:6px;font-size:11px">${esc(tp.exec_template||'')}</div></details><details style="margin-top:8px"><summary style="font-size:12px;color:var(--muted);cursor:pointer">${t('default_args')}</summary><div class="code-block" style="margin-top:6px;font-size:11px">${esc(JSON.stringify(tp.default_args||{},null,2))}</div></details>${!tp.is_builtin?`<div style="margin-top:10px;display:flex;gap:8px"><button class="btn btn-ghost btn-sm" onclick="modalEditTool('${tp.id}')">${t('edit_tool')}</button><button class="btn btn-danger btn-sm" onclick="deleteTool('${tp.id}')">${t('del')}</button></div>`:''}</div>`).join('')}
+  </div>`)}
+function modalCreateTool(){const m=document.createElement('div');m.className='modal-overlay';m.onclick=e=>{if(e.target===m)m.remove()};m.innerHTML=`<div class="modal wide"><h3>${t('create_tool')}</h3><div class="form-row"><div class="form-group"><label>${t('tool_name')}</label><input id="mToolName" placeholder="my-tool"></div><div class="form-group"><label>${t('display_name')}</label><input id="mToolDisp" placeholder="My Tool"></div></div><div class="form-row3"><div class="form-group"><label>${t('category')}</label><select id="mToolCat"><option value="scanner">Scanner</option><option value="enumerator">Enumerator</option><option value="fingerprint">Fingerprint</option><option value="exploit">Exploit</option><option value="custom">Custom</option></select></div><div class="form-group"><label>${t('output_type')}</label><select id="mToolOut"><option value="json">JSON</option><option value="txt">TXT</option><option value="csv">CSV</option><option value="xml">XML</option></select></div><div class="form-group"><label>${t('output_parser')}</label><input id="mToolParser" placeholder="line_per_result"></div></div><div class="form-group"><label>${t('exec_template')}</label><textarea id="mToolExec" rows="3" placeholder="{{.Binary}} -target {{.TargetsFile}} -o {{.OutputFile}}"></textarea></div><div class="form-group"><label>${t('description')}</label><input id="mToolDesc" placeholder="Tool description"></div><div class="form-row"><div class="form-group"><label>${t('version')} </label><input id="mToolVer" value="1.0.0"></div><div class="form-group"><label>${t('default_args')} (JSON)</label><input id="mToolArgs" value="{}" placeholder='{"timeout":300}'></div></div><div class="modal-footer"><button class="btn btn-primary" onclick="createTool()">${t('add')}</button><button class="btn btn-ghost" onclick="this.closest('.modal-overlay').remove()">${t('cancel')}</button></div></div>`;document.body.appendChild(m);$('mToolName').focus()}
+async function createTool(){const name=$('mToolName').value.trim();if(!name){toast(t('enter_value'),'err');return}let args={};try{args=JSON.parse($('mToolArgs').value||'{}')}catch(e){}try{await api('/tools',{method:'POST',body:JSON.stringify({name,display_name:$('mToolDisp').value.trim()||name,category:$('mToolCat').value,exec_template:$('mToolExec').value,output_type:$('mToolOut').value,output_parser:$('mToolParser').value||'line_per_result',default_args:args,description:$('mToolDesc').value,version:$('mToolVer').value||'1.0.0'})});document.querySelector('.modal-overlay').remove();toast(t('tool_created'));renderTools()}catch(e){toast(e.message,'err')}}
+async function modalEditTool(id){const tp=await api('/tools/'+id);if(!tp)return;const m=document.createElement('div');m.className='modal-overlay';m.onclick=e=>{if(e.target===m)m.remove()};m.innerHTML=`<div class="modal wide"><h3>${t('edit_tool')}</h3><div class="form-group"><label>${t('display_name')}</label><input id="eToolDisp" value="${esc(tp.display_name||'')}"></div><div class="form-group"><label>${t('exec_template')}</label><textarea id="eToolExec" rows="3">${esc(tp.exec_template||'')}</textarea></div><div class="form-group"><label>${t('description')}</label><input id="eToolDesc" value="${esc(tp.description||'')}"></div><div class="form-group"><label>${t('default_args')} (JSON)</label><input id="eToolArgs" value="${esc(JSON.stringify(tp.default_args||{}))}"></div><div class="modal-footer"><button class="btn btn-primary" onclick="updateTool('${id}')">${t('save')}</button><button class="btn btn-ghost" onclick="this.closest('.modal-overlay').remove()">${t('cancel')}</button></div></div>`;document.body.appendChild(m)}
+async function updateTool(id){let args={};try{args=JSON.parse($('eToolArgs').value||'{}')}catch(e){}try{await api('/tools/'+id,{method:'PUT',body:JSON.stringify({display_name:$('eToolDisp').value,exec_template:$('eToolExec').value,description:$('eToolDesc').value,default_args:args})});document.querySelector('.modal-overlay').remove();toast(t('tool_updated'));renderTools()}catch(e){toast(e.message,'err')}}
+async function deleteTool(id){if(!confirm(t('delete_confirm_tool')))return;try{await api('/tools/'+id,{method:'DELETE'});toast(t('tool_deleted'));renderTools()}catch(e){toast(e.message,'err')}}
+
+// ---- Nodes ----
+async function renderProjects(){
+  const d=await api('/projects?limit=100');const projects=d?.data||[];const total=d?.total||0;
+  const isAdmin=currentUser?.role==='super_admin'||currentUser?.role==='admin';
+  html('app',`
+  <div style="display:flex;justify-content:space-between;margin-bottom:16px"><h3 style="font-size:14px">${t('nav_projects')} (${total})</h3>${isAdmin?`<button class="btn btn-primary" onclick="modalCreateProject()">${t('create_project')}</button>`:''}</div>
+  <div class="table-wrap"><table><thead><tr><th>${t('project_name')}</th><th>${t('project_desc')}</th><th>${t('th_status')}</th><th>${t('th_created')}</th>${isAdmin?`<th>${t('th_actions')}</th>`:''}</tr></thead>
+  <tbody>${projects.length?projects.map(p=>`<tr><td><strong style="cursor:pointer;color:var(--primary)" onclick="state.projectFilter='${p.id}';page='scans';updateSidebar();render()">${esc(p.name)}</strong></td><td>${esc(p.description||'-')}</td><td>${statusBadge(p.status)}</td><td>${timeAgo(p.created_at)}</td>${isAdmin?`<td class="actions-cell"><button class="btn btn-ghost btn-sm" onclick="editProject('${p.id}','${esc(p.name)}','${esc(p.description)}')">${t('edit_project')}</button> <button class="btn btn-danger btn-sm" onclick="deleteProject('${p.id}')">${t('delete_node')}</button></td>`:''}</tr>`).join(''):`<tr><td colspan="${isAdmin?5:4}" class="empty">${t('no_projects')}</td></tr>`}</tbody></table></div>`)}
+function modalCreateProject(){const m=document.createElement('div');m.className='modal-overlay';m.onclick=e=>{if(e.target===m)m.remove()};m.innerHTML=`<div class="modal"><h3>${t('create_project')}</h3><div class="form-group"><label>${t('project_name')}</label><input id="mProjName" placeholder="Example"></div><div class="form-group"><label>${t('project_desc')}</label><input id="mProjDesc" placeholder="${lang==='zh'?'可选':'Optional'}"></div><div class="modal-footer"><button class="btn btn-primary" onclick="createProject()">${t('add')}</button><button class="btn btn-ghost" onclick="this.closest('.modal-overlay').remove()">${t('cancel')}</button></div></div>`;document.body.appendChild(m);$('mProjName').focus()}
+async function createProject(){const name=$('mProjName').value.trim();if(!name){toast(lang==='zh'?'请输入名称':'Name required','err');return}try{await api('/projects',{method:'POST',body:JSON.stringify({name,description:$('mProjDesc').value.trim()})});document.querySelector('.modal-overlay').remove();toast(lang==='zh'?'项目已创建':'Project created');renderProjects()}catch(e){toast(e.message,'err')}}
+async function deleteProject(id){if(!confirm(t('delete_project_confirm')))return;try{await api('/projects/'+id,{method:'DELETE'});toast(t('project_deleted'));renderProjects()}catch(e){toast(e.message,'err')}}
+function editProject(id,name,desc){const m=document.createElement('div');m.className='modal-overlay';m.onclick=e=>{if(e.target===m)m.remove()};m.innerHTML=`<div class="modal"><h3>${t('edit_project')}</h3><div class="form-group"><label>${t('project_name')}</label><input id="mProjName" value="${esc(name)}"></div><div class="form-group"><label>${t('project_desc')}</label><input id="mProjDesc" value="${esc(desc)}"></div><div class="modal-footer"><button class="btn btn-primary" onclick="updateProject('${id}')">${t('save')}</button><button class="btn btn-ghost" onclick="this.closest('.modal-overlay').remove()">${t('cancel')}</button></div></div>`;document.body.appendChild(m)}
+async function updateProject(id){try{await api('/projects/'+id,{method:'PUT',body:JSON.stringify({name:$('mProjName').value.trim(),description:$('mProjDesc').value.trim()})});document.querySelector('.modal-overlay').remove();toast(lang==='zh'?'已更新':'Updated');renderProjects()}catch(e){toast(e.message,'err')}}
+
+async function doExport(type){try{const r=await api('/exports',{method:'POST',body:JSON.stringify({resource_type:type,format:'csv'})});if(r.file_path){window.open('/api/v1/exports/'+encodeURIComponent(r.file_path.split('/').pop())+'/download?path='+encodeURIComponent(r.file_path),'_blank');toast(t('export_csv')+' OK')}else{toast('Export failed','err')}}catch(e){toast(e.message,'err')}}
+
+async function renderNodes(){
+  if(state.nodeDetailId){renderNodeDetail(state.nodeDetailId);return}
+  const[stats,nd]=await Promise.all([api('/nodes/stats'),api('/nodes?limit=50')]);const s=stats||{};const nodes=nd?.data||[];
+  const isAdmin=currentUser?.role==='super_admin'||currentUser?.role==='admin';
+  html('app',`
+  <div class="cards"><div class="card blue"><div class="label">${t('total')}</div><div class="value">${s.Total||0}</div></div><div class="card green"><div class="label">${t('online')}</div><div class="value">${s.Online||0}</div></div><div class="card orange"><div class="label">${t('busy')}</div><div class="value">${s.Busy||0}</div></div><div class="card purple"><div class="label">${t('capacity')}</div><div class="value">${s.TotalCapacity||0}</div></div></div>
+  <div class="table-wrap"><div class="table-toolbar"><h3>${t('nav_nodes')}</h3></div>
+  <table><thead><tr><th>${t('th_name')}</th><th>${t('th_status')}</th><th>${t('th_ip')}</th><th>${t('th_os')}</th><th>${t('th_tool')}</th><th>${t('th_running')}</th><th>${t('th_completed')}</th><th>${t('th_failed')}</th><th>${t('th_cpu')}</th><th>${t('th_memory')}</th><th>${t('th_disk_usage')}</th><th>${t('th_heartbeat')}</th>${isAdmin?`<th>${t('th_actions')}</th>`:''}</tr></thead>
+  <tbody>${nodes.length?nodes.map(w=>{const cc=w.cpu_usage>80?'var(--danger)':w.cpu_usage>50?'var(--warn)':'var(--ok)';const mc=w.memory_usage>80?'var(--danger)':w.memory_usage>50?'var(--warn)':'var(--ok)';const dc=w.disk_usage>90?'var(--danger)':w.disk_usage>70?'var(--warn)':'var(--ok)';return`<tr><td><strong style="cursor:pointer;color:var(--primary)" onclick="showNodeDetail('${w.id}')">${esc(w.name)}</strong><br><span style="font-size:10px;color:var(--muted2)">${w.instance_id||''}</span></td><td>${statusBadge(w.status)}</td><td class="mono">${esc(w.ip_address||'-')}</td><td style="font-size:12px">${esc(w.os_version||'-')}</td><td>${(w.available_tools||[]).map(tg=>`<span class="badge tool">${esc(tg)}</span>`).join(' ')}</td><td>${w.running_tasks||0} / ${w.max_concurrent||0}</td><td>${w.completed_tasks||0}</td><td>${w.failed_tasks||0}</td><td><span style="color:${cc}">${(w.cpu_usage||0).toFixed(1)}%</span></td><td><span style="color:${mc}">${(w.memory_usage||0).toFixed(1)}%</span></td><td><span style="color:${dc}">${(w.disk_usage||0).toFixed(1)}%</span></td><td>${timeAgo(w.last_heartbeat)}</td>${isAdmin?`<td class="actions-cell"><button class="btn btn-ghost btn-sm" onclick="showNodeDetail('${w.id}')">${t('view_detail')}</button> <button class="btn btn-ghost btn-sm" onclick="drainNode('${w.id}')">${t('drain_node')}</button> <button class="btn btn-danger btn-sm" onclick="deleteNode('${w.id}','${esc(w.name)}')">${t('delete_node')}</button></td>`:''}</tr>`}).join(''):`<tr><td colspan="${isAdmin?13:12}" class="empty">${t('no_nodes')}</td></tr>`}</tbody></table></div>`)}
+
+async function renderNodeDetail(id){
+  let data;try{data=await api('/nodes/'+id)}catch(e){state.nodeDetailId=null;render();return}
+  const node=data.node||{};const st=data.stats||{};
+  const isAdmin=currentUser?.role==='super_admin'||currentUser?.role==='admin';
+  const running=data.running_tasks||[];const completed=data.completed_tasks||[];const failed=data.failed_tasks||[];
+  const cc=node.cpu_usage>80?'var(--danger)':node.cpu_usage>50?'var(--warn)':'var(--ok)';
+  const mc=node.memory_usage>80?'var(--danger)':node.memory_usage>50?'var(--warn)':'var(--ok)';
+  const dc=node.disk_usage>90?'var(--danger)':node.disk_usage>70?'var(--warn)':'var(--ok)';
+  const fmtUptime=(s)=>{if(!s)return'-';const h=Math.floor(s/3600);const m=Math.floor((s%3600)/60);return h>24?Math.floor(h/24)+'d '+h%24+'h':h+'h '+m+'m'};
+  html('app',`
+  <div style="margin-bottom:16px"><a style="color:var(--primary);cursor:pointer;font-size:13px" onclick="state.nodeDetailId=null;render()">${t('back_to_nodes')}</a></div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:20px">
+    <div class="table-wrap"><div class="table-toolbar"><h3>${t('node_info')}</h3></div><div style="padding:16px">
+      <div class="detail-grid">
+        <dt>${t('th_name')}</dt><dd><strong>${esc(node.name)}</strong></dd>
+        <dt>${t('th_status')}</dt><dd>${statusBadge(node.status)}</dd>
+        <dt>${t('th_ip')}</dt><dd class="mono">${esc(node.ip_address||'-')}</dd>
+        <dt>${t('th_os')}</dt><dd>${esc(node.os_version||'-')}</dd>
+        <dt>${t('th_tool')}</dt><dd>${(node.available_tools||[]).map(tg=>`<span class="badge tool">${esc(tg)}</span>`).join(' ')}</dd>
+        <dt>${t('uptime')}</dt><dd>${fmtUptime(st.uptime_seconds)}</dd>
+        <dt>${t('registered_at')}</dt><dd>${node.registered_at?new Date(node.registered_at).toLocaleString():'-'}</dd>
+        <dt>${t('last_seen')}</dt><dd>${node.last_heartbeat?new Date(node.last_heartbeat).toLocaleString():'-'}</dd>
+      </div>
+    </div></div>
+    <div style="display:flex;flex-direction:column;gap:16px">
+      <div class="cards" style="margin:0">
+        <div class="card blue"><div class="label">${t('th_cpu')}</div><div class="value" style="color:${cc}">${(node.cpu_usage||0).toFixed(1)}%</div></div>
+        <div class="card orange"><div class="label">${t('th_memory')}</div><div class="value" style="color:${mc}">${(node.memory_usage||0).toFixed(1)}%</div></div>
+        <div class="card cyan"><div class="label">${t('disk_usage')}</div><div class="value" style="color:${dc}">${(node.disk_usage||0).toFixed(1)}%</div></div>
+      </div>
+      <div class="cards" style="margin:0">
+        <div class="card green"><div class="label">${t('running_tasks')}</div><div class="value">${st.running||0}</div></div>
+        <div class="card blue"><div class="label">${t('completed_tasks')}</div><div class="value">${st.completed||0}</div></div>
+        <div class="card red"><div class="label">${t('failed_tasks')}</div><div class="value">${st.failed||0}</div></div>
+      </div>
+      ${isAdmin?`<div class="table-wrap"><div class="table-toolbar"><h3>${t('node_control')}</h3></div><div style="padding:12px;display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn btn-ghost btn-sm" onclick="drainNode('${id}')">${t('drain')}</button>
+        <button class="btn btn-ghost btn-sm" onclick="offlineNode('${id}')">${t('offline')}</button>
+        <button class="btn btn-danger btn-sm" onclick="deleteNode('${id}','${esc(node.name)}')">${t('delete_node')}</button>
+      </div></div>`:''}
+    </div>
+  </div>
+  <div class="table-wrap" style="margin-bottom:16px"><div class="table-toolbar"><h3>${t('running_tasks')} (${running.length})</h3></div>
+  <table><thead><tr><th>ID</th><th>${t('task_name')}</th><th>${t('task_tool')}</th><th>${t('task_targets')}</th><th>${t('task_created')}</th></tr></thead>
+  <tbody>${running.length?running.map(t=>`<tr><td class="mono" style="font-size:11px">${t.id.substring(0,8)}...</td><td>${esc(t.name)}</td><td><span class="badge tool">${esc(t.tool_name)}</span></td><td class="truncate">${esc((t.targets||[]).join(', '))}</td><td>${new Date(t.created_at).toLocaleString()}</td></tr>`).join(''):`<tr><td colspan="5" class="empty">${t('no_running_tasks')}</td></tr>`}</tbody></table></div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+    <div class="table-wrap"><div class="table-toolbar"><h3>${t('completed_tasks')} (${completed.length})</h3></div>
+    <table><thead><tr><th>${t('task_name')}</th><th>${t('task_tool')}</th><th>${t('th_duration')}</th><th>${t('task_created')}</th></tr></thead>
+    <tbody>${completed.length?completed.slice(0,10).map(t=>`<tr><td>${esc(t.name)}</td><td><span class="badge tool">${esc(t.tool_name)}</span></td><td>${fmtDuration(t.duration_ms)}</td><td>${timeAgo(t.created_at)}</td></tr>`).join(''):`<tr><td colspan="4" class="empty">${t('no_recent_tasks')}</td></tr>`}</tbody></table></div>
+    <div class="table-wrap"><div class="table-toolbar"><h3>${t('failed_tasks')} (${failed.length})</h3></div>
+    <table><thead><tr><th>${t('task_name')}</th><th>${t('task_tool')}</th><th>${t('error')}</th><th>${t('task_created')}</th></tr></thead>
+    <tbody>${failed.length?failed.slice(0,10).map(t=>`<tr><td>${esc(t.name)}</td><td><span class="badge tool">${esc(t.tool_name)}</span></td><td class="truncate" style="color:var(--danger)">${esc(t.error||'-')}</td><td>${timeAgo(t.created_at)}</td></tr>`).join(''):`<tr><td colspan="4" class="empty">${t('no_recent_tasks')}</td></tr>`}</tbody></table></div>
+  </div>`)}
+
+function showNodeDetail(id){state.nodeDetailId=id;render()}
+async function drainNode(id){if(!confirm(t('drain_confirm')))return;try{await api('/nodes/'+id+'/control',{method:'POST',body:JSON.stringify({action:'drain'})});toast(t('node_draining'));if(state.nodeDetailId===id)renderNodeDetail(id);else render()}catch(e){toast(e.message,'err')}}
+async function offlineNode(id){if(!confirm(t('offline_confirm')))return;try{await api('/nodes/'+id+'/control',{method:'POST',body:JSON.stringify({action:'offline'})});toast(t('node_offline'));if(state.nodeDetailId===id)renderNodeDetail(id);else render()}catch(e){toast(e.message,'err')}}
+async function deleteNode(id,name){if(!confirm(t('delete_node_confirm')+' ('+name+')'))return;try{await api('/nodes/'+id,{method:'DELETE'});toast(t('node_deleted'));if(state.nodeDetailId===id){state.nodeDetailId=null}render()}catch(e){toast(e.message,'err')}}
+
+// ---- Cloud Servers ----
+async function renderCloud(){let instances=[];try{const d=await api('/cloud/instances');instances=d?.data||d||[]}catch(e){instances=[]}
+let cfgCard='';
+if(currentUser?.role==='super_admin'){try{const cfg=await api('/cloud/config');if(cfg?.configured){cfgCard=`<div class="table-wrap" style="margin-bottom:16px"><div class="table-toolbar"><h3>${lang==='zh'?'云 API 配置':'Cloud API Config'}</h3><button class="btn btn-ghost btn-sm" onclick="editCloudConfig()">${lang==='zh'?'编辑':'Edit'}</button></div><div style="padding:12px 16px;display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px;font-size:13px"><div><span style="color:var(--muted)">SecretID:</span> ${esc(cfg.secret_id)}</div><div><span style="color:var(--muted)">Region:</span> ${esc(cfg.region)}</div><div><span style="color:var(--muted)">Zone:</span> ${esc(cfg.zone)}</div><div><span style="color:var(--muted)">Image:</span> ${esc(cfg.image_id)}</div><div><span style="color:var(--muted)">InstanceType:</span> ${esc(cfg.instance_type)}</div><div><span style="color:var(--muted)">Spot Price:</span> ${esc(cfg.spot_max_price)}</div></div></div>`}else{cfgCard=`<div class="table-wrap" style="margin-bottom:16px"><div style="padding:16px;display:flex;align-items:center;justify-content:space-between"><span style="color:var(--warning)">${lang==='zh'?'云 API 未配置，请先设置 SecretID/SecretKey':'Cloud API not configured. Set SecretID/SecretKey first.'}</span><button class="btn btn-primary btn-sm" onclick="editCloudConfig()">${lang==='zh'?'配置':'Configure'}</button></div></div>`}}catch(e){}}
+html('app',`
+  ${cfgCard}
+  <div class="cards"><div class="card blue"><div class="label">${t('cloud_instances')}</div><div class="value">${instances.length}</div></div><div class="card green"><div class="label">${t('online')}</div><div class="value">${instances.filter(i=>i.status==='running').length}</div></div><div class="card orange"><div class="label">${t('launching')}</div><div class="value">${instances.filter(i=>i.status==='launching'||i.status==='pending').length}</div></div></div>
+  <div class="table-wrap"><div class="table-toolbar"><h3>${t('cloud_instances')}</h3><div class="actions"><button class="btn btn-ghost btn-sm" onclick="modalBatchExec()">${lang==='zh'?'批量执行':'Batch Exec'}</button><button class="btn btn-danger btn-sm" onclick="batchDestroy()">${lang==='zh'?'批量销毁':'Batch Destroy'}</button><button class="btn btn-primary" onclick="modalLaunchWorker()">${t('launch_worker')}</button></div></div>
+  <table><thead><tr><th><input type="checkbox" onchange="toggleAllCloud(this)"></th><th>${t('th_name')}</th><th>${t('th_instance_id')}</th><th>${t('th_instance_type')}</th><th>${t('th_public_ip')}</th><th>${t('th_instance_status')}</th><th>${t('th_launched')}</th><th>${t('th_actions')}</th></tr></thead>
+  <tbody>${instances.length?instances.map(i=>`<tr><td><input type="checkbox" class="cloud-chk" data-id="${esc(i.instance_id||'')}"></td><td><strong>${esc(i.name||'-')}</strong></td><td class="mono">${esc(i.instance_id||'-').substring(0,20)}</td><td>${esc(i.instance_type||'-')}</td><td class="mono">${esc(i.public_ip||'-')}</td><td>${statusBadge(i.status)}</td><td>${timeAgo(i.created_time)}</td><td class="actions-cell">${i.status==='running'||i.status==='pending'?`<button class="btn btn-danger btn-sm" onclick="terminateInstance('${i.instance_id}')">${t('del')}</button>`:''}</td></tr>`).join(''):`<tr><td colspan="8" class="empty">${t('no_cloud_instances')}</td></tr>`}</tbody></table></div><div id="cmdResult" style="display:none;margin-top:16px"></div>`)}
+
+function modalLaunchWorker(){const m=document.createElement('div');m.className='modal-overlay';m.onclick=e=>{if(e.target===m)m.remove()};m.innerHTML=`<div class="modal"><h3>${t('launch_title')}</h3><div class="form-group"><label>${t('instance_name')}</label><input id="mCloudName" value="vuln-worker-${Date.now().toString(36)}"></div><div class="form-row"><div class="form-group"><label>${t('instance_type')}</label><select id="mCloudType"><option value="SA2.MEDIUM4">SA2.MEDIUM4 (2C4G)</option><option value="SA2.LARGE4">SA2.LARGE4 (4C4G)</option><option value="SA2.LARGE8">SA2.LARGE8 (4C8G)</option></select></div><div class="form-group"><label>${t('launch_count')}</label><input id="mCloudCount" type="number" value="1" min="1" max="10"></div></div><div class="modal-footer"><button class="btn btn-primary" onclick="launchWorker()">${t('start_scan')}</button><button class="btn btn-ghost" onclick="this.closest('.modal-overlay').remove()">${t('cancel')}</button></div></div>`;document.body.appendChild(m);$('mCloudName').focus()}
+async function launchWorker(){const name=$('mCloudName').value.trim();const type=$('mCloudType').value;const count=parseInt($('mCloudCount').value)||1;try{for(let i=0;i<count;i++){await api('/cloud/instances',{method:'POST',body:JSON.stringify({name:name+(count>1?'-'+(i+1):''),instance_type:type})})}document.querySelector('.modal-overlay').remove();toast(t('launch_success'));renderCloud()}catch(e){toast(e.message,'err')}}
+async function terminateInstance(id){await destroyWorker(id)}
+function toggleAllCloud(el){document.querySelectorAll('.cloud-chk').forEach(c=>c.checked=el.checked)}
+function getCheckedIds(){return [...document.querySelectorAll('.cloud-chk:checked')].map(c=>c.dataset.id)}
+async function destroyWorker(id){if(!confirm(lang==='zh'?'确认销毁此服务器？实例和Worker节点将被移除。':'Destroy this server? Instance and worker node will be removed.'))return;try{await api('/cloud/workers/'+id,{method:'DELETE'});toast(lang==='zh'?'已销毁':'Destroyed');renderCloud()}catch(e){toast(e.message,'err')}}
+async function batchDestroy(){const ids=getCheckedIds();if(!ids.length){toast(lang==='zh'?'请先勾选实例':'Select instances first','err');return}if(!confirm(lang==='zh'?`确认销毁 ${ids.length} 台服务器？`:`Destroy ${ids.length} servers?`))return;try{const d=await api('/cloud/workers/destroy-batch',{method:'POST',body:JSON.stringify({instance_ids:ids})});toast(lang==='zh'?`已销毁 ${d.destroyed} 台，失败 ${d.failed} 台`:`Destroyed: ${d.destroyed}, Failed: ${d.failed}`);renderCloud()}catch(e){toast(e.message,'err')}}
+function modalBatchExec(){const ids=getCheckedIds();const m=document.createElement('div');m.className='modal-overlay';m.onclick=e=>{if(e.target===m)m.remove()};m.innerHTML=`<div class="modal" style="max-width:600px"><h3>${lang==='zh'?'批量执行命令':'Batch Execute Command'}</h3><p style="color:var(--muted);font-size:13px;margin-bottom:12px">${lang==='zh'?'选中':'Selected'}: ${ids.length||'0'} ${lang==='zh'?'个节点':'nodes'}</p><div class="form-group"><label>${lang==='zh'?'Shell 命令':'Shell Command'}</label><textarea id="mExecCmd" rows="3" style="width:100%;background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:8px;color:var(--fg);font-family:monospace" placeholder="uname -a"></textarea></div><div class="form-row"><div class="form-group"><label>${lang==='zh'?'超时(秒)':'Timeout (s)'}</label><input id="mExecTimeout" type="number" value="30" min="5" max="300"></div></div><div class="modal-footer"><button class="btn btn-primary" onclick="execBatchCmd()">${lang==='zh'?'执行':'Execute'}</button><button class="btn btn-ghost" onclick="this.closest('.modal-overlay').remove()">${t('cancel')}</button></div></div>`;document.body.appendChild(m);$('mExecCmd').focus()}
+async function execBatchCmd(){const ids=getCheckedIds();const cmd=$('mExecCmd').value.trim();const timeout=parseInt($('mExecTimeout').value)||30;if(!cmd){toast(lang==='zh'?'请输入命令':'Enter a command','err');return}if(!ids.length){toast(lang==='zh'?'请先勾选节点':'Select nodes first','err');return}try{const d=await api('/cloud/exec',{method:'POST',body:JSON.stringify({node_ids:ids,command:cmd,timeout})});document.querySelector('.modal-overlay').remove();toast(lang==='zh'?`命令已发送到 ${d.node_count} 个节点`:`Command sent to ${d.node_count} nodes`);pollCmdResult(d.batch_id)}catch(e){toast(e.message,'err')}}
+async function pollCmdResult(batchId){const el=document.getElementById('cmdResult');if(!el)return;el.style.display='block';let done=false;while(!done){await new Promise(r=>setTimeout(r,2000));try{const d=await api('/cloud/exec/'+batchId);let h=`<div class="table-wrap"><div class="table-toolbar"><h3>${lang==='zh'?'命令结果':'Command Results'} (${d.done_count||0}/${d.node_count})</h3></div><table><thead><tr><th>${lang==='zh'?'节点':'Node'}</th><th>${lang==='zh'?'状态':'Status'}</th><th>${lang==='zh'?'输出':'Output'}</th></tr></thead><tbody>`;for(const[nid,r] of Object.entries(d.results||{})){const status=r.status==='completed'?'<span style="color:var(--success)">OK</span>':r.status==='failed'?'<span style="color:var(--danger)">FAIL</span>':r.status==='timed_out'?'<span style="color:var(--warning)">TIMEOUT</span>':'<span style="color:var(--muted)">'+r.status+'</span>';h+=`<tr><td>${esc(r.node_name||nid.substring(0,8))}</td><td>${status}</td><td style="max-width:400px;overflow:auto;font-family:monospace;font-size:12px;white-space:pre-wrap">${esc((r.output||'').substring(0,500))}${r.error?'<br><span style="color:var(--danger)">'+esc(r.error)+'</span>':''}</td></tr>`}h+='</tbody></table></div>';el.innerHTML=h;done=(d.done_count||0)>=(d.node_count||0)}catch(e){done=true}}}
+async function editCloudConfig(){let cur={};try{cur=await api('/cloud/config')}catch(e){}const m=document.createElement('div');m.className='modal-overlay';m.onclick=e=>{if(e.target===m)m.remove()};m.innerHTML=`<div class="modal" style="max-width:520px"><h3>${lang==='zh'?'云 API 配置':'Cloud API Config'}</h3><div class="form-group"><label>SecretID</label><input id="cfgSID" value="${cur?.secret_id||''}" placeholder="your-secret-id-here"></div><div class="form-group"><label>SecretKey</label><input id="cfgSKey" type="password" placeholder="${lang==='zh'?'输入新的 SecretKey':'Enter new SecretKey'}"></div><div class="form-row"><div class="form-group"><label>Region</label><input id="cfgRegion" value="${cur?.region||'ap-guangzhou'}"></div><div class="form-group"><label>Zone</label><input id="cfgZone" value="${cur?.zone||'ap-guangzhou-6'}"></div></div><div class="form-row"><div class="form-group"><label>Image ID</label><input id="cfgImage" value="${cur?.image_id||''}"></div><div class="form-group"><label>Instance Type</label><input id="cfgType" value="${cur?.instance_type||'SA2.MEDIUM4'}"></div></div><div class="form-row"><div class="form-group"><label>VPC ID</label><input id="cfgVPC" value="${cur?.vpc_id||''}"></div><div class="form-group"><label>Subnet ID</label><input id="cfgSubnet" value="${cur?.subnet_id||''}"></div></div><div class="form-group"><label>${lang==='zh'?'竞价最高价':'Spot Max Price'}</label><input id="cfgPrice" value="${cur?.spot_max_price||'0.5'}"></div><div class="modal-footer"><button class="btn btn-primary" onclick="saveCloudConfig()">${lang==='zh'?'保存并验证':'Save & Verify'}</button><button class="btn btn-ghost" onclick="this.closest('.modal-overlay').remove()">${t('cancel')}</button></div></div>`;document.body.appendChild(m);$('cfgSKey').focus()}
+async function saveCloudConfig(){const sid=$('cfgSID').value.trim();const skey=$('cfgSKey').value.trim();if(!sid||!skey){toast(lang==='zh'?'SecretID 和 SecretKey 必填':'SecretID and SecretKey required','err');return}try{await api('/cloud/config',{method:'PUT',body:JSON.stringify({secret_id:sid,secret_key:skey,region:$('cfgRegion').value.trim(),zone:$('cfgZone').value.trim(),image_id:$('cfgImage').value.trim(),instance_type:$('cfgType').value.trim(),vpc_id:$('cfgVPC').value.trim(),subnet_id:$('cfgSubnet').value.trim(),spot_max_price:$('cfgPrice').value.trim()})});document.querySelector('.modal-overlay').remove();toast(lang==='zh'?'云配置已更新并验证成功':'Cloud config updated & verified');renderCloud()}catch(e){toast(e.message,'err')}}
+
+// ---- Observer Agent ----
+async function renderObserver(){let obs={};try{obs=await api('/observer/status')||{}}catch(e){obs={status:'unknown',last_check:null,issues:[],logs:[]}}
+const isHealthy=obs.status==='healthy';const logs=obs.logs||[{time:new Date().toISOString(),level:'info',msg:lang==='zh'?'监控代理已启动，等待检查...':'Observer started, waiting for checks...'}];
+html('app',`
+  <div class="cards">
+    <div class="card ${isHealthy?'green':'red'}"><div class="label">${t('observer_status')}</div><div class="value" style="font-size:20px">${isHealthy?t('healthy'):t('warning')}</div></div>
+    <div class="card cyan"><div class="label">${t('last_check')}</div><div class="value" style="font-size:16px">${obs.last_check?timeAgo(obs.last_check):'-'}</div></div>
+    <div class="card orange"><div class="label">${t('issues_found')}</div><div class="value">${obs.issues_count||0}</div></div>
+    <div class="card green"><div class="label">${t('auto_fixed')}</div><div class="value">${obs.auto_fixed||0}</div></div>
+  </div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px">
+    <div class="table-wrap"><div class="table-toolbar"><h3>${t('node_health')}</h3></div><div style="padding:16px"><div class="stats-row">
+      <div class="stats-item"><div class="num" style="color:var(--ok)">${obs.healthy_nodes||0}</div><div class="lbl">${t('healthy')}</div></div>
+      <div class="stats-item"><div class="num" style="color:var(--warn)">${obs.warning_nodes||0}</div><div class="lbl">${t('warning')}</div></div>
+      <div class="stats-item"><div class="num" style="color:var(--danger)">${obs.offline_nodes||0}</div><div class="lbl">Offline</div></div>
+    </div></div></div>
+    <div class="table-wrap"><div class="table-toolbar"><h3>${t('task_health')}</h3></div><div style="padding:16px"><div class="stats-row">
+      <div class="stats-item"><div class="num" style="color:var(--ok)">${obs.completed_24h||0}</div><div class="lbl">${t('th_completed')}</div></div>
+      <div class="stats-item"><div class="num" style="color:var(--danger)">${obs.failed_24h||0}</div><div class="lbl">${t('th_failed')}</div></div>
+      <div class="stats-item"><div class="num" style="color:var(--primary)">${obs.pending_count||0}</div><div class="lbl">${t('pending_tasks')}</div></div>
+    </div></div></div>
+  </div>
+  <div class="table-wrap"><div class="table-toolbar"><h3>${t('observer_logs')}</h3><button class="btn btn-ghost btn-sm" onclick="renderObserver()">${t('refresh')}</button></div>
+  <div class="observer-log">${logs.map(l=>`<div class="log-${l.level==='error'?'err':l.level==='warn'?'warn':l.level==='info'?'info':'ok'}">[${new Date(l.time).toLocaleTimeString()}] [${l.level.toUpperCase()}] ${esc(l.msg)}</div>`).join('')}</div></div>`)}
+
+// ---- Router ----
+async function render(){try{switch(page){case'dashboard':await renderDashboard();break;case'assets':await renderAssets();break;case'scans':await renderScans();break;case'vulns':await renderVulns();break;case'tools':await renderTools();break;case'nodes':await renderNodes();break;case'cloud':await renderCloud();break;case'projects':await renderProjects();break;case'observer':await renderObserver();break;case'tenants':await renderTenants();break}}catch(e){html('app',`<div class="empty"><p style="color:var(--danger)">${t('error_prefix')}: ${esc(e.message)}</p><button class="btn btn-primary" style="margin-top:12px" onclick="render()">${t('retry')}</button></div>`)}}
+
+// Init
+updateLangBtns();
+if(token&&currentUser){enterApp()}else{showLogin()}
+setInterval(()=>{if(token&&page!=='tenants')render()},15000);
+</script>
+</body>
+</html>

@@ -1,0 +1,1 @@
+import{m as t}from"./index-pGaTiPhX.js";const n={list:e=>t.get("/nodes",{params:e}),stats:()=>t.get("/nodes/stats"),get:e=>t.get("/nodes/"+e),delete:e=>t.delete("/nodes/"+e),control:(e,s)=>t.post("/nodes/"+e+"/control",{action:s}),getTasks:(e,s)=>t.get("/nodes/"+e+"/tasks",{params:s})};export{n};

@@ -1,0 +1,1 @@
+import{m as t}from"./index-pGaTiPhX.js";const s={list:e=>t.get("/projects",{params:e}),create:e=>t.post("/projects",e),update:(e,p)=>t.put("/projects/"+e,p),delete:e=>t.delete("/projects/"+e)};export{s as p};

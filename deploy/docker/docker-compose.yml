@@ -1,0 +1,77 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: vuln-postgres
+    environment:
+      POSTGRES_USER: vuln
+      POSTGRES_PASSWORD: vuln123
+      POSTGRES_DB: vuln_platform
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ../../migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vuln -d vuln_platform"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - vuln-network
+
+  server:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile
+    container_name: vuln-server
+    environment:
+      - MODE=server
+      - VULN_DATABASE_HOST=postgres
+      - VULN_DATABASE_PORT=5432
+      - VULN_DATABASE_USER=vuln
+      - VULN_DATABASE_PASSWORD=vuln123
+      - VULN_DATABASE_DBNAME=vuln_platform
+      - VULN_JWT_SECRET=vuln-jwt-secret-change-in-production
+      - VULN_WORKER_SECRET=vuln-worker-secret-change-in-production
+      - VULN_CLOUD_TENCENT_SECRET_ID=${TENCENT_SECRET_ID:-}
+      - VULN_CLOUD_TENCENT_SECRET_KEY=${TENCENT_SECRET_KEY:-}
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - vuln-network
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile
+    environment:
+      - MODE=worker
+      - VULN_WORKER_SERVER_URL=http://server:8080
+      - VULN_WORKER_SECRET=vuln-worker-secret-change-in-production
+      - VULN_WORKER_NAME=docker-worker
+      - VULN_WORKER_MAXCONCURRENT=5
+      - VULN_WORKER_TOOLSDIR=/opt/tools
+      - VULN_WORKER_WORKDIR=/tmp/vuln-worker
+    depends_on:
+      - server
+    volumes:
+      - worker_data:/tmp/vuln-worker
+    networks:
+      - vuln-network
+    deploy:
+      replicas: 2
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  worker_data:
+
+networks:
+  vuln-network:
+    driver: bridge
